@@ -1,0 +1,273 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import "SnowPhysics.h"
+#import "WindowTracker.h"
+#import "SnowSettings.h"
+
+typedef NS_ENUM(NSInteger, CatState) {
+    CatStateWalking = 0,
+    CatStateSitting = 1,
+    CatStatePouncing = 2,
+    CatStateJumpingToLedge = 3
+};
+
+@interface SnowCat : NSObject
+@property (nonatomic, assign) NSInteger windowID; // 0 = bottom of screen
+@property (nonatomic, assign) CGFloat offsetX;    // relative to window left when on a window
+@property (nonatomic, assign) CGFloat x;
+@property (nonatomic, assign) CGFloat y;
+@property (nonatomic, assign) CGFloat vy;
+@property (nonatomic, assign) CGFloat dir; // +1 right, -1 left
+@property (nonatomic, assign) CatState state;
+@property (nonatomic, assign) CGFloat stateTimer;
+@property (nonatomic, assign) CGFloat hopCooldown;
+@property (nonatomic, assign) CGFloat walkPhase;
+@property (nonatomic, assign) CGFloat tailPhase;
+@property (nonatomic, assign) CGFloat blinkTimer;
+@property (nonatomic, assign) BOOL isBlinking;
+@property (nonatomic, assign) CGFloat lookAngle;
+@property (nonatomic, assign) BOOL lookingAtCursor;
+// Parabolic ledge jump state
+@property (nonatomic, assign) CGPoint jumpStart;
+@property (nonatomic, assign) CGPoint jumpEnd;
+@property (nonatomic, assign) CGFloat jumpProgress;
+@property (nonatomic, assign) NSInteger jumpTargetWindowID;
+@property (nonatomic, assign) CGFloat jumpTargetOffsetX;
+@end
+
+@interface SnowPlow : NSObject
+@property (nonatomic, assign) NSInteger windowID; // 0 = screen bottom
+@property (nonatomic, assign) CGFloat x;
+@property (nonatomic, assign) CGFloat offsetX;
+@property (nonatomic, assign) CGFloat baseY;
+@property (nonatomic, assign) CGFloat maxX;
+@property (nonatomic, assign) CGFloat minX;
+@property (nonatomic, assign) CGFloat dir;
+@property (nonatomic, assign) CGFloat speed;
+@property (nonatomic, assign) CGFloat wheelPhase;
+@property (nonatomic, assign) CGFloat beaconPhase;
+@property (nonatomic, assign) CGFloat bladeSnowLoad;
+@property (nonatomic, assign) BOOL finished;
+@end
+
+@interface Snowman : NSObject
+@property (nonatomic, assign) NSInteger windowID; // 0 = screen bottom
+@property (nonatomic, assign) CGFloat offsetX;
+@property (nonatomic, assign) CGFloat x;
+@property (nonatomic, assign) CGFloat baseY;
+@property (nonatomic, assign) NSInteger stage;    // 1, 2, or 3
+@property (nonatomic, assign) CGFloat r1;         // base ball radius
+@property (nonatomic, assign) CGFloat r2;         // torso ball radius
+@property (nonatomic, assign) CGFloat r3;         // head ball radius
+@property (nonatomic, assign) CGFloat bounce;
+@property (nonatomic, assign) NSInteger hatStyle;
+@property (nonatomic, assign) NSInteger scarfColorIndex;
+@property (nonatomic, assign) BOOL hatKnockedOff;
+@end
+
+@interface RollingSnowball : NSObject
+@property (nonatomic, assign) BOOL active;
+@property (nonatomic, assign) CGFloat x;
+@property (nonatomic, assign) CGFloat y;
+@property (nonatomic, assign) CGFloat lastX;
+@property (nonatomic, assign) CGFloat lastY;
+@property (nonatomic, assign) CGFloat radius;
+@property (nonatomic, assign) CGFloat rotation;
+@property (nonatomic, assign) CGFloat rolledDistance;
+@property (nonatomic, assign) BOOL hasFace;
+@end
+
+@interface SnowTornado : NSObject
+@property (nonatomic, assign) BOOL active;
+@property (nonatomic, assign) CGFloat x;
+@property (nonatomic, assign) CGFloat vx;
+@property (nonatomic, assign) CGFloat radius;
+@property (nonatomic, assign) CGFloat age;
+@property (nonatomic, assign) CGFloat duration;
+@property (nonatomic, assign) CGFloat spinPhase;
+@end
+
+typedef NS_ENUM(NSInteger, PatrickState) {
+    PatrickStateFalling = 0,
+    PatrickStateStuck = 1
+};
+
+@interface PatrickDive : NSObject
+@property (nonatomic, assign) NSInteger windowID;
+@property (nonatomic, assign) CGFloat offsetX;
+@property (nonatomic, assign) CGFloat x;
+@property (nonatomic, assign) CGFloat y;
+@property (nonatomic, assign) CGFloat targetY;
+@property (nonatomic, assign) CGFloat vy;
+@property (nonatomic, assign) CGFloat spin;
+@property (nonatomic, assign) CGFloat kickPhase;
+@property (nonatomic, assign) CGFloat stuckTimer;
+@property (nonatomic, assign) PatrickState state;
+@end
+
+@interface GrumpySquidward : NSObject
+@property (nonatomic, assign) CGFloat x;
+@property (nonatomic, assign) CGFloat y;
+@property (nonatomic, assign) CGFloat dir;
+@property (nonatomic, assign) CGFloat walkPhase;
+@property (nonatomic, assign) CGFloat stateTimer;
+@property (nonatomic, assign) BOOL isStopped;
+@property (nonatomic, assign) CGFloat angryTimer;
+@property (nonatomic, assign) CGFloat grumbleCooldown;
+@end
+
+@interface ThrownSnowball : NSObject
+@property (nonatomic, assign) CGPoint start;
+@property (nonatomic, assign) CGPoint target;
+@property (nonatomic, assign) CGFloat progress; // 0..1
+@property (nonatomic, assign) CGFloat duration;
+@end
+
+@interface SnowSplat : NSObject
+@property (nonatomic, assign) CGFloat x;
+@property (nonatomic, assign) CGFloat y;
+@property (nonatomic, assign) CGFloat radius;
+@property (nonatomic, assign) CGFloat age;
+@property (nonatomic, assign) CGFloat maxAge;
+@property (nonatomic, assign) CGFloat seed;
+@end
+
+@interface FloatingPopup : NSObject
+@property (nonatomic, copy) NSString *text;
+@property (nonatomic, assign) CGFloat x;
+@property (nonatomic, assign) CGFloat y;
+@property (nonatomic, assign) CGFloat age;
+@end
+
+@interface GarlandBulb : NSObject
+@property (nonatomic, assign) CGFloat u;          // 0..1 along string
+@property (nonatomic, assign) CGFloat swayAngle;
+@property (nonatomic, assign) CGFloat swayVel;
+@property (nonatomic, assign) NSInteger colorIndex;
+@end
+
+@interface GarlandString : NSObject
+@property (nonatomic, assign) NSInteger windowID; // 0 = screen pinned
+@property (nonatomic, assign) CGPoint startPoint;
+@property (nonatomic, assign) CGPoint endPoint;
+@property (nonatomic, assign) CGPoint startOffset;
+@property (nonatomic, assign) CGPoint endOffset;
+@property (nonatomic, assign) CGFloat sag;
+@property (nonatomic, assign) CGFloat baseSag;
+@property (nonatomic, assign) BOOL isMenuBar;
+@property (nonatomic, strong) NSMutableArray<GarlandBulb *> *bulbs;
+- (CGPoint)pointAtU:(CGFloat)u;
+@end
+
+@interface CatTreat : NSObject
+@property (nonatomic, assign) NSInteger windowID;
+@property (nonatomic, assign) CGFloat offsetX;
+@property (nonatomic, assign) CGFloat x;
+@property (nonatomic, assign) CGFloat y;
+@property (nonatomic, assign) CGFloat vy;
+@property (nonatomic, assign) BOOL landed;
+@end
+
+@interface WindowIcicles : NSObject
+@property (nonatomic, assign) NSInteger windowID;
+@property (nonatomic, assign) CGFloat originX;
+@property (nonatomic, assign) CGFloat bottomY;
+@property (nonatomic, assign) CGFloat width;
+@property (nonatomic, strong) NSMutableArray<NSNumber *> *offsets; // relative X
+@property (nonatomic, strong) NSMutableArray<NSNumber *> *lengths; // current length
+@property (nonatomic, strong) NSMutableArray<NSNumber *> *maxLengths;
+@end
+
+@interface FallingShard : NSObject
+@property (nonatomic, assign) CGFloat x;
+@property (nonatomic, assign) CGFloat y;
+@property (nonatomic, assign) CGFloat vx;
+@property (nonatomic, assign) CGFloat vy;
+@property (nonatomic, assign) CGFloat length;
+@property (nonatomic, assign) CGFloat angle;
+@property (nonatomic, assign) CGFloat spin;
+@end
+
+@interface WinterScene : NSObject
+
+@property (nonatomic, assign) CGSize bounds;
+@property (nonatomic, assign) BOOL isPrimaryScreen;
+@property (nonatomic, assign) CGFloat time;
+@property (nonatomic, assign) CGFloat treeX;
+@property (nonatomic, assign) CGFloat treeBaseY;
+@property (nonatomic, assign) CGFloat treeHeight;
+@property (nonatomic, assign) CGFloat treeSparkle;
+@property (nonatomic, strong, readonly) SnowCat *cat;
+@property (nonatomic, strong, readonly) NSMutableArray<SnowPlow *> *plows;
+@property (nonatomic, strong, readonly) NSMutableArray<Snowman *> *snowmen;
+@property (nonatomic, strong, readonly) RollingSnowball *rollingBall;
+@property (nonatomic, strong, readonly) NSMutableArray<ThrownSnowball *> *thrownBalls;
+@property (nonatomic, strong, readonly) NSMutableArray<SnowSplat *> *splats;
+@property (nonatomic, strong, readonly) NSMutableArray<FloatingPopup *> *popups;
+@property (nonatomic, strong, readonly) GarlandString *menuBarGarland;
+@property (nonatomic, strong, readonly) NSMutableDictionary<NSNumber *, GarlandString *> *windowGarlands;
+@property (nonatomic, strong, readonly) NSMutableArray<GarlandString *> *frameGarlands;
+@property (nonatomic, strong, readonly) NSMutableArray<GarlandString *> *customGarlands;
+@property (nonatomic, strong) GarlandString *previewGarland;
+@property (nonatomic, strong, readonly) NSMutableArray<CatTreat *> *treats;
+@property (nonatomic, strong, readonly) NSMutableArray<PatrickDive *> *patricks;
+@property (nonatomic, strong, readonly) GrumpySquidward *squidward;
+@property (nonatomic, strong, readonly) SnowTornado *tornado;
+@property (nonatomic, assign) CGFloat explosionProgress; // >0 .. 1.0 active shockwave
+@property (nonatomic, assign) CGPoint lastMouseLocal;
+@property (nonatomic, assign) BOOL hasLastMouse;
+@property (nonatomic, strong, readonly) NSMutableDictionary<NSNumber *, WindowIcicles *> *windowIcicles;
+@property (nonatomic, strong, readonly) NSMutableArray<FallingShard *> *fallingShards;
+@property (nonatomic, assign) CGFloat menuBarHeight;
+@property (nonatomic, assign) CGFloat frostMeltTL;
+@property (nonatomic, assign) CGFloat frostMeltTR;
+@property (nonatomic, assign) CGFloat frostMeltBL;
+@property (nonatomic, assign) CGFloat frostMeltBR;
+@property (nonatomic, weak) Snowman *activeSculptSnowman;
+@property (nonatomic, assign) NSInteger snowballScore;
+@property (nonatomic, assign) NSInteger snowballHits;
+
+- (instancetype)initWithBounds:(CGSize)bounds isPrimary:(BOOL)isPrimary;
+- (void)stepWithDeltaTime:(CGFloat)dt
+                  physics:(SnowPhysics *)physics
+                  tracked:(NSArray<TrackedWindow *> *)tracked
+               mouseLocal:(CGPoint)mouseLocal
+                 hasMouse:(BOOL)hasMouse
+                 settings:(SnowSettings *)settings;
+
+- (void)launchPlowsWithPhysics:(SnowPhysics *)physics;
+
+// Rolling snowman builder
+- (void)beginRollingSnowballAt:(CGPoint)pt physics:(SnowPhysics *)physics;
+- (void)continueRollingSnowballTo:(CGPoint)pt physics:(SnowPhysics *)physics;
+/// Finishes rolling and places/stacks the snowball. Returns YES when a snowman reaches stage 3.
+- (BOOL)finishRollingSnowballAt:(CGPoint)pt physics:(SnowPhysics *)physics;
+- (void)cancelIncompleteSculpt;
+- (void)clearSnowmenWithPhysics:(SnowPhysics *)physics burst:(BOOL)burst;
+
+// Snowball fight mini-game
+- (void)throwSnowballTo:(CGPoint)target;
+- (void)resetSnowballGame;
+
+// Interactive garland hanging
+- (void)beginGarlandAt:(CGPoint)pt;
+- (void)updateGarlandPreviewTo:(CGPoint)pt;
+- (void)finishGarlandAt:(CGPoint)pt physics:(SnowPhysics *)physics;
+- (void)cancelGarlandPreview;
+- (void)clearCustomGarlands;
+
+// Cat interactive play
+- (void)triggerCatJumpToWindowWithPhysics:(SnowPhysics *)physics;
+- (void)triggerCatHopWithPhysics:(SnowPhysics *)physics;
+- (void)dropCatTreatWithPhysics:(SnowPhysics *)physics;
+- (void)handlePassiveClickAt:(CGPoint)pt physics:(SnowPhysics *)physics settings:(SnowSettings *)settings;
+
+// Snow Tornado, Snow Explosion, Random, Reset & Labs Experimental
+- (void)triggerSnowTornado;
+- (void)triggerSnowExplosionWithPhysics:(SnowPhysics *)physics settings:(SnowSettings *)settings;
+- (void)summonPatrickWithPhysics:(SnowPhysics *)physics;
+- (void)collabPatrickOnSquidwardWithPhysics:(SnowPhysics *)physics settings:(SnowSettings *)settings;
+- (void)triggerRandomSurpriseWithPhysics:(SnowPhysics *)physics settings:(SnowSettings *)settings;
+- (void)resetSceneWithPhysics:(SnowPhysics *)physics;
+
+@end

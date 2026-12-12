@@ -1,0 +1,664 @@
+#import "PopoverViewController.h"
+#import "WinterAudioEngine.h"
+#import <ServiceManagement/ServiceManagement.h>
+
+@implementation PopoverViewController {
+    NSSwitch *_enabledSwitch;
+    NSSegmentedControl *_tabControl;
+    NSView *_tabContainer;
+    NSArray<NSView *> *_tabViews;
+
+    // Main tab
+    NSSegmentedControl *_presetControl;
+    NSSegmentedControl *_audioModeControl;
+    NSSlider *_volumeSlider;
+    NSTextField *_volumeValue;
+    NSButton *_mainCatCheck;
+    NSButton *_mainTreeCheck;
+
+    // Snow tab
+    NSSlider *_intensitySlider;
+    NSTextField *_intensityValue;
+    NSSlider *_sizeSlider;
+    NSTextField *_sizeValue;
+    NSSlider *_windSlider;
+    NSTextField *_windValue;
+    NSSlider *_driftSlider;
+    NSTextField *_driftValue;
+    NSButton *_winCheck;
+    NSButton *_bottomCheck;
+    NSButton *_cursorCheck;
+    NSButton *_icicleCheck;
+    NSButton *_frostCheck;
+
+    // Lights tab
+    NSSegmentedControl *_garlandPresetControl;
+    NSSegmentedControl *_garlandPatternControl;
+    NSSegmentedControl *_garlandPaletteControl;
+    NSSlider *_sagSlider;
+    NSTextField *_sagValue;
+    NSButton *_treeCheck;
+
+    // Cat tab
+    NSButton *_catEnableCheck;
+    NSSegmentedControl *_catCoatControl;
+    NSSegmentedControl *_catScarfControl;
+    NSSegmentedControl *_catBehaviorControl;
+    NSButton *_laserToggleBtn;
+
+    // Hidden Experimental / Labs panel
+    NSView *_labsView;
+    NSButton *_squidwardCheck;
+    NSButton *_labsBtn;
+    BOOL _showingLabs;
+
+    // Footer
+    NSButton *_loginCheck;
+}
+
+static const CGFloat kContentWidth = 296.0;
+
+- (void)loadView {
+    NSView *root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 324, 434)];
+    self.view = root;
+
+    NSStackView *outer = [[NSStackView alloc] init];
+    outer.orientation = NSUserInterfaceLayoutOrientationVertical;
+    outer.alignment = NSLayoutAttributeLeading;
+    outer.spacing = 10;
+    outer.translatesAutoresizingMaskIntoConstraints = NO;
+    [root addSubview:outer];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [outer.topAnchor constraintEqualToAnchor:root.topAnchor constant:14],
+        [outer.leadingAnchor constraintEqualToAnchor:root.leadingAnchor constant:14],
+        [outer.trailingAnchor constraintEqualToAnchor:root.trailingAnchor constant:-14],
+        [outer.bottomAnchor constraintEqualToAnchor:root.bottomAnchor constant:-14]
+    ]];
+
+    // Header
+    NSStackView *header = [[NSStackView alloc] init];
+    header.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    header.alignment = NSLayoutAttributeCenterY;
+
+    NSTextField *title = [NSTextField labelWithString:@"✨ Solstice"];
+    title.font = [NSFont boldSystemFontOfSize:14];
+
+    _enabledSwitch = [[NSSwitch alloc] init];
+    _enabledSwitch.target = self;
+    _enabledSwitch.action = @selector(settingsChanged:);
+
+    NSView *hSpacer = [[NSView alloc] init];
+    [hSpacer setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
+
+    [header addArrangedSubview:title];
+    [header addArrangedSubview:hSpacer];
+    [header addArrangedSubview:_enabledSwitch];
+    [outer addArrangedSubview:header];
+    [header.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    // Clean 4-Tab Segmented Bar
+    _tabControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Main", @"Snow", @"Lights", @"Cat"]
+                                                    trackingMode:NSSegmentSwitchTrackingSelectOne
+                                                          target:self
+                                                          action:@selector(tabChanged:)];
+    _tabControl.segmentDistribution = NSSegmentDistributionFillEqually;
+    _tabControl.selectedSegment = 0;
+    [outer addArrangedSubview:_tabControl];
+    [_tabControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    // Tab Container
+    _tabContainer = [[NSView alloc] init];
+    _tabContainer.translatesAutoresizingMaskIntoConstraints = NO;
+    [outer addArrangedSubview:_tabContainer];
+    [_tabContainer.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+    [_tabContainer.heightAnchor constraintEqualToConstant:306].active = YES;
+
+    _tabViews = @[
+        [self buildMainTab],
+        [self buildSnowTab],
+        [self buildLightsTab],
+        [self buildCatTab]
+    ];
+
+    for (NSView *tv in _tabViews) {
+        tv.translatesAutoresizingMaskIntoConstraints = NO;
+        [_tabContainer addSubview:tv];
+        [NSLayoutConstraint activateConstraints:@[
+            [tv.topAnchor constraintEqualToAnchor:_tabContainer.topAnchor],
+            [tv.leadingAnchor constraintEqualToAnchor:_tabContainer.leadingAnchor],
+            [tv.trailingAnchor constraintEqualToAnchor:_tabContainer.trailingAnchor]
+        ]];
+    }
+
+    // Hidden Labs / Experimental view inside the same container
+    _labsView = [self buildLabsView];
+    _labsView.translatesAutoresizingMaskIntoConstraints = NO;
+    _labsView.hidden = YES;
+    [_tabContainer addSubview:_labsView];
+    [NSLayoutConstraint activateConstraints:@[
+        [_labsView.topAnchor constraintEqualToAnchor:_tabContainer.topAnchor],
+        [_labsView.leadingAnchor constraintEqualToAnchor:_tabContainer.leadingAnchor],
+        [_labsView.trailingAnchor constraintEqualToAnchor:_tabContainer.trailingAnchor]
+    ]];
+
+    [outer addArrangedSubview:[self makeDivider]];
+
+    // Footer: Launch at Login + Labs + Quit
+    NSStackView *footer = [[NSStackView alloc] init];
+    footer.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    footer.alignment = NSLayoutAttributeCenterY;
+    footer.spacing = 10;
+
+    _loginCheck = [NSButton checkboxWithTitle:@"Launch at Login" target:self action:@selector(loginToggled:)];
+    _loginCheck.controlSize = NSControlSizeSmall;
+    if (@available(macOS 13.0, *)) {
+        _loginCheck.state = ([SMAppService mainAppService].status == SMAppServiceStatusEnabled)
+            ? NSControlStateValueOn : NSControlStateValueOff;
+    }
+
+    NSView *fSpacer = [[NSView alloc] init];
+    [fSpacer setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
+
+    _labsBtn = [NSButton buttonWithTitle:@"🧪 Labs" target:self action:@selector(labsToggled:)];
+    _labsBtn.bordered = NO;
+    _labsBtn.font = [NSFont systemFontOfSize:11];
+    _labsBtn.contentTintColor = [NSColor secondaryLabelColor];
+
+    NSButton *quitBtn = [NSButton buttonWithTitle:@"Quit" target:self action:@selector(quitClicked:)];
+    quitBtn.bordered = NO;
+    quitBtn.font = [NSFont systemFontOfSize:11.5];
+    quitBtn.contentTintColor = [NSColor secondaryLabelColor];
+
+    [footer addArrangedSubview:_loginCheck];
+    [footer addArrangedSubview:fSpacer];
+    [footer addArrangedSubview:_labsBtn];
+    [footer addArrangedSubview:quitBtn];
+    [outer addArrangedSubview:footer];
+    [footer.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    [self showTabIndex:0];
+    [self syncFromSettings];
+}
+
+#pragma mark - Tab Builders
+
+- (NSStackView *)makeTabStack {
+    NSStackView *s = [[NSStackView alloc] init];
+    s.orientation = NSUserInterfaceLayoutOrientationVertical;
+    s.alignment = NSLayoutAttributeLeading;
+    s.spacing = 9;
+    return s;
+}
+
+- (NSView *)buildMainTab {
+    NSStackView *s = [self makeTabStack];
+    s.spacing = 7;
+
+    [s addArrangedSubview:[self makeSectionLabel:@"Theme Preset"]];
+    _presetControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Only Snow", @"Focus", @"Christmas", @"Blizzard"]
+                                                       trackingMode:NSSegmentSwitchTrackingMomentary
+                                                             target:self
+                                                             action:@selector(presetClicked:)];
+    _presetControl.segmentDistribution = NSSegmentDistributionFillEqually;
+    [s addArrangedSubview:_presetControl];
+    [_presetControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    [s addArrangedSubview:[self makeDivider]];
+    [s addArrangedSubview:[self makeSectionLabel:@"Ambient Soundscape"]];
+
+    _audioModeControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Off", @"🔥 Hearth", @"🌌 Cosmic", @"🎵 Chimes"]
+                                                          trackingMode:NSSegmentSwitchTrackingSelectOne
+                                                                target:self
+                                                                action:@selector(audioChanged:)];
+    _audioModeControl.controlSize = NSControlSizeSmall;
+    _audioModeControl.segmentDistribution = NSSegmentDistributionFillEqually;
+    [s addArrangedSubview:_audioModeControl];
+    [_audioModeControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    [s addArrangedSubview:[self makeSliderRow:@"Volume" min:0.0 max:1.0 slider:&_volumeSlider valueLabel:&_volumeValue]];
+    _volumeSlider.action = @selector(audioChanged:);
+
+    [s addArrangedSubview:[self makeDivider]];
+    [s addArrangedSubview:[self makeSectionLabel:@"Play & Actions"]];
+
+    NSButton *plowMainBtn = [NSButton buttonWithTitle:@"🚜 Plow Snow" target:self action:@selector(plowClicked:)];
+    plowMainBtn.bezelStyle = NSBezelStyleRounded;
+    NSButton *snowmanBtn = [NSButton buttonWithTitle:@"⛄️ Snowman" target:self action:@selector(snowmanClicked:)];
+    snowmanBtn.bezelStyle = NSBezelStyleRounded;
+    [s addArrangedSubview:[self makePairRow:plowMainBtn right:snowmanBtn]];
+
+    NSButton *snowballBtn = [NSButton buttonWithTitle:@"🎯 Snowballs" target:self action:@selector(snowballClicked:)];
+    snowballBtn.bezelStyle = NSBezelStyleRounded;
+    NSButton *tornadoBtn = [NSButton buttonWithTitle:@"🌪️ Tornado" target:self action:@selector(tornadoClicked:)];
+    tornadoBtn.bezelStyle = NSBezelStyleRounded;
+    [s addArrangedSubview:[self makePairRow:snowballBtn right:tornadoBtn]];
+
+    NSButton *shakeBtn = [NSButton buttonWithTitle:@"🌬️ Shake All" target:self action:@selector(shakeClicked:)];
+    shakeBtn.bezelStyle = NSBezelStyleRounded;
+    NSButton *resetBtn = [NSButton buttonWithTitle:@"↩️ Reset" target:self action:@selector(resetClicked:)];
+    resetBtn.bezelStyle = NSBezelStyleRounded;
+    [s addArrangedSubview:[self makePairRow:shakeBtn right:resetBtn]];
+
+    _mainCatCheck = [NSButton checkboxWithTitle:@"🐱 Desktop Cat" target:self action:@selector(mainQuickToggled:)];
+    _mainTreeCheck = [NSButton checkboxWithTitle:@"🎄 Tree" target:self action:@selector(mainQuickToggled:)];
+    [s addArrangedSubview:[self makePairRow:_mainCatCheck right:_mainTreeCheck]];
+
+    return s;
+}
+
+- (NSView *)buildSnowTab {
+    NSStackView *s = [self makeTabStack];
+    s.spacing = 7;
+
+    [s addArrangedSubview:[self makeSliderRow:@"Snowfall Intensity" min:50 max:1000 slider:&_intensitySlider valueLabel:&_intensityValue]];
+    [s addArrangedSubview:[self makeSliderRow:@"Snowflake Size" min:0.6 max:1.8 slider:&_sizeSlider valueLabel:&_sizeValue]];
+    [s addArrangedSubview:[self makeSliderRow:@"Wind" min:-1.0 max:1.0 slider:&_windSlider valueLabel:&_windValue]];
+    [s addArrangedSubview:[self makeSliderRow:@"Max Drift Height" min:8 max:140 slider:&_driftSlider valueLabel:&_driftValue]];
+
+    [s addArrangedSubview:[self makeDivider]];
+
+    _winCheck = [NSButton checkboxWithTitle:@"Window Drifts" target:self action:@selector(settingsChanged:)];
+    _bottomCheck = [NSButton checkboxWithTitle:@"Bottom Drift" target:self action:@selector(settingsChanged:)];
+    _cursorCheck = [NSButton checkboxWithTitle:@"Cursor Brush" target:self action:@selector(settingsChanged:)];
+    _icicleCheck = [NSButton checkboxWithTitle:@"Icicles" target:self action:@selector(settingsChanged:)];
+    _frostCheck = [NSButton checkboxWithTitle:@"Corner Frost" target:self action:@selector(settingsChanged:)];
+
+    [s addArrangedSubview:[self makePairRow:_winCheck right:_bottomCheck]];
+    [s addArrangedSubview:[self makePairRow:_cursorCheck right:_icicleCheck]];
+    [s addArrangedSubview:_frostCheck];
+
+    return s;
+}
+
+- (NSView *)buildLightsTab {
+    NSStackView *s = [self makeTabStack];
+    s.spacing = 7;
+
+    [s addArrangedSubview:[self makeSectionLabel:@"Garland Layout"]];
+    _garlandPresetControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Top", @"Windows", @"Both", @"Frame", @"Off"]
+                                                              trackingMode:NSSegmentSwitchTrackingSelectOne
+                                                                    target:self
+                                                                    action:@selector(settingsChanged:)];
+    _garlandPresetControl.controlSize = NSControlSizeSmall;
+    _garlandPresetControl.segmentDistribution = NSSegmentDistributionFillEqually;
+    [s addArrangedSubview:_garlandPresetControl];
+    [_garlandPresetControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    _garlandPatternControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Twinkle", @"Wave", @"Chase", @"Warm"]
+                                                               trackingMode:NSSegmentSwitchTrackingSelectOne
+                                                                     target:self
+                                                                     action:@selector(settingsChanged:)];
+    _garlandPatternControl.controlSize = NSControlSizeSmall;
+    _garlandPatternControl.segmentDistribution = NSSegmentDistributionFillEqually;
+    [s addArrangedSubview:_garlandPatternControl];
+    [_garlandPatternControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    _garlandPaletteControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Classic", @"Gold", @"Ice", @"Candy"]
+                                                               trackingMode:NSSegmentSwitchTrackingSelectOne
+                                                                     target:self
+                                                                     action:@selector(settingsChanged:)];
+    _garlandPaletteControl.controlSize = NSControlSizeSmall;
+    _garlandPaletteControl.segmentDistribution = NSSegmentDistributionFillEqually;
+    [s addArrangedSubview:_garlandPaletteControl];
+    [_garlandPaletteControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    [s addArrangedSubview:[self makeSliderRow:@"Garland Droop (Sag)" min:0.5 max:2.2 slider:&_sagSlider valueLabel:&_sagValue]];
+
+    _treeCheck = [NSButton checkboxWithTitle:@"🎄 Christmas Tree" target:self action:@selector(settingsChanged:)];
+    [s addArrangedSubview:_treeCheck];
+
+    NSButton *hangBtn = [NSButton buttonWithTitle:@"💡 Hang Custom" target:self action:@selector(hangGarlandClicked:)];
+    hangBtn.bezelStyle = NSBezelStyleRounded;
+    NSButton *clearG = [NSButton buttonWithTitle:@"Clear Custom" target:self action:@selector(clearCustomGarlandsClicked:)];
+    clearG.bezelStyle = NSBezelStyleRounded;
+    [s addArrangedSubview:[self makePairRow:hangBtn right:clearG]];
+
+    return s;
+}
+
+- (NSView *)buildCatTab {
+    NSStackView *s = [self makeTabStack];
+    s.spacing = 8;
+
+    _catEnableCheck = [NSButton checkboxWithTitle:@"🐱 Show Desktop Cat" target:self action:@selector(catSettingsChanged:)];
+    [s addArrangedSubview:_catEnableCheck];
+
+    [s addArrangedSubview:[self makeSectionLabel:@"Coat Color"]];
+    _catCoatControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Ginger", @"Tuxedo", @"Snow", @"Gray"]
+                                                        trackingMode:NSSegmentSwitchTrackingSelectOne
+                                                              target:self
+                                                              action:@selector(catSettingsChanged:)];
+    _catCoatControl.controlSize = NSControlSizeSmall;
+    _catCoatControl.segmentDistribution = NSSegmentDistributionFillEqually;
+    [s addArrangedSubview:_catCoatControl];
+    [_catCoatControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    [s addArrangedSubview:[self makeSectionLabel:@"Scarf & Behavior"]];
+    _catScarfControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Red", @"Blue", @"Green", @"None"]
+                                                         trackingMode:NSSegmentSwitchTrackingSelectOne
+                                                               target:self
+                                                               action:@selector(catSettingsChanged:)];
+    _catScarfControl.controlSize = NSControlSizeSmall;
+    _catScarfControl.segmentDistribution = NSSegmentDistributionFillEqually;
+    [s addArrangedSubview:_catScarfControl];
+    [_catScarfControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    _catBehaviorControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Auto", @"Follow", @"Bottom", @"Sleep"]
+                                                            trackingMode:NSSegmentSwitchTrackingSelectOne
+                                                                  target:self
+                                                                  action:@selector(catSettingsChanged:)];
+    _catBehaviorControl.controlSize = NSControlSizeSmall;
+    _catBehaviorControl.segmentDistribution = NSSegmentDistributionFillEqually;
+    [s addArrangedSubview:_catBehaviorControl];
+    [_catBehaviorControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    _laserToggleBtn = [NSButton buttonWithTitle:@"🔴 Laser: Off" target:self action:@selector(laserToggled:)];
+    _laserToggleBtn.bezelStyle = NSBezelStyleRounded;
+    NSButton *treatBtn = [NSButton buttonWithTitle:@"🐟 Drop Treat" target:self action:@selector(dropTreatClicked:)];
+    treatBtn.bezelStyle = NSBezelStyleRounded;
+    [s addArrangedSubview:[self makePairRow:_laserToggleBtn right:treatBtn]];
+
+    NSTextField *tip = [NSTextField wrappingLabelWithString:@"Pet or click the cat (when sound is on) to hear it purr & meow!"];
+    tip.font = [NSFont systemFontOfSize:11];
+    tip.textColor = [NSColor secondaryLabelColor];
+    [s addArrangedSubview:tip];
+    [tip.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    return s;
+}
+
+- (NSView *)buildLabsView {
+    NSStackView *s = [self makeTabStack];
+    s.spacing = 9;
+
+    [s addArrangedSubview:[self makeSectionLabel:@"🧪 Experimental Labs"]];
+
+    NSTextField *desc = [NSTextField wrappingLabelWithString:@"Wild experimental effects & characters tucked away from the main controls."];
+    desc.font = [NSFont systemFontOfSize:11];
+    desc.textColor = [NSColor secondaryLabelColor];
+    [s addArrangedSubview:desc];
+    [desc.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    [s addArrangedSubview:[self makeDivider]];
+
+    NSButton *randomBtn = [NSButton buttonWithTitle:@"🎲 Random Surprise" target:self action:@selector(randomClicked:)];
+    randomBtn.bezelStyle = NSBezelStyleRounded;
+    [s addArrangedSubview:randomBtn];
+    [randomBtn.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    NSButton *blastBtn = [NSButton buttonWithTitle:@"💥 Snow Explosion (Blanket All)" target:self action:@selector(explosionClicked:)];
+    blastBtn.bezelStyle = NSBezelStyleRounded;
+    [s addArrangedSubview:blastBtn];
+    [blastBtn.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    NSButton *patBtn = [NSButton buttonWithTitle:@"⭐️ Drop Patrick into Snow" target:self action:@selector(patrickClicked:)];
+    patBtn.bezelStyle = NSBezelStyleRounded;
+    [s addArrangedSubview:patBtn];
+    [patBtn.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    _squidwardCheck = [NSButton checkboxWithTitle:@"🐙 Show Grumpy Squidward" target:self action:@selector(squidwardToggled:)];
+    [s addArrangedSubview:_squidwardCheck];
+
+    NSButton *collabBtn = [NSButton buttonWithTitle:@"⭐️➡️🐙 Drop Patrick on Squidward" target:self action:@selector(collabPatrickSquidClicked:)];
+    collabBtn.bezelStyle = NSBezelStyleRounded;
+    [s addArrangedSubview:collabBtn];
+    [collabBtn.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    return s;
+}
+
+#pragma mark - UI Helpers
+
+- (NSTextField *)makeSectionLabel:(NSString *)text {
+    NSTextField *lbl = [NSTextField labelWithString:text];
+    lbl.font = [NSFont systemFontOfSize:11 weight:NSFontWeightMedium];
+    lbl.textColor = [NSColor secondaryLabelColor];
+    return lbl;
+}
+
+- (NSView *)makePairRow:(NSView *)left right:(NSView *)right {
+    NSStackView *row = [[NSStackView alloc] init];
+    row.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    row.distribution = NSStackViewDistributionFillEqually;
+    row.spacing = 6;
+    [row addArrangedSubview:left];
+    [row addArrangedSubview:right];
+    [row.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+    return row;
+}
+
+- (NSBox *)makeDivider {
+    NSBox *line = [[NSBox alloc] init];
+    line.boxType = NSBoxSeparator;
+    line.translatesAutoresizingMaskIntoConstraints = NO;
+    [line.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+    return line;
+}
+
+- (NSView *)makeSliderRow:(NSString *)title
+                      min:(double)minVal
+                      max:(double)maxVal
+                   slider:(NSSlider * __strong *)sliderOut
+               valueLabel:(NSTextField * __strong *)labelOut {
+    NSStackView *col = [[NSStackView alloc] init];
+    col.orientation = NSUserInterfaceLayoutOrientationVertical;
+    col.alignment = NSLayoutAttributeLeading;
+    col.spacing = 1;
+
+    NSStackView *top = [[NSStackView alloc] init];
+    top.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+
+    NSTextField *lbl = [NSTextField labelWithString:title];
+    lbl.font = [NSFont systemFontOfSize:11.5];
+
+    NSView *sp = [[NSView alloc] init];
+    [sp setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
+
+    NSTextField *valLbl = [NSTextField labelWithString:@""];
+    valLbl.font = [NSFont monospacedDigitSystemFontOfSize:11 weight:NSFontWeightRegular];
+    valLbl.textColor = [NSColor secondaryLabelColor];
+
+    [top addArrangedSubview:lbl];
+    [top addArrangedSubview:sp];
+    [top addArrangedSubview:valLbl];
+
+    NSSlider *sl = [NSSlider sliderWithValue:minVal minValue:minVal maxValue:maxVal target:self action:@selector(settingsChanged:)];
+    sl.controlSize = NSControlSizeSmall;
+    sl.continuous = YES;
+
+    [col addArrangedSubview:top];
+    [col addArrangedSubview:sl];
+    [top.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+    [sl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    *sliderOut = sl;
+    *labelOut = valLbl;
+    return col;
+}
+
+#pragma mark - State Sync
+
+- (void)showTabIndex:(NSInteger)idx {
+    _showingLabs = NO;
+    _labsView.hidden = YES;
+    _labsBtn.title = @"🧪 Labs";
+    for (NSUInteger i = 0; i < _tabViews.count; i++) {
+        _tabViews[i].hidden = ((NSInteger)i != idx);
+    }
+}
+
+- (void)tabChanged:(NSSegmentedControl *)sender {
+    [self showTabIndex:sender.selectedSegment];
+}
+
+- (void)labsToggled:(id)sender {
+    if (_showingLabs) {
+        [self showTabIndex:_tabControl.selectedSegment];
+    } else {
+        _showingLabs = YES;
+        for (NSView *tv in _tabViews) tv.hidden = YES;
+        _labsView.hidden = NO;
+        _labsBtn.title = @"← Back";
+    }
+}
+
+- (void)syncFromSettings {
+    SnowSettings *s = [SnowSettings shared];
+    _enabledSwitch.state = s.isEnabled ? NSControlStateValueOn : NSControlStateValueOff;
+    _audioModeControl.selectedSegment = (NSInteger)s.audioMode;
+    _volumeSlider.doubleValue = s.audioVolume;
+
+    _intensitySlider.doubleValue = s.intensity;
+    _sizeSlider.doubleValue = s.flakeSize;
+    _windSlider.doubleValue = s.wind;
+    _driftSlider.doubleValue = s.maxDriftHeight;
+    _winCheck.state = s.accumulateOnWindows ? NSControlStateValueOn : NSControlStateValueOff;
+    _bottomCheck.state = s.accumulateOnBottom ? NSControlStateValueOn : NSControlStateValueOff;
+    _cursorCheck.state = s.cursorInteraction ? NSControlStateValueOn : NSControlStateValueOff;
+    _icicleCheck.state = s.showIcicles ? NSControlStateValueOn : NSControlStateValueOff;
+    _frostCheck.state = s.showCornerFrost ? NSControlStateValueOn : NSControlStateValueOff;
+
+    _garlandPresetControl.selectedSegment = (NSInteger)s.garlandPreset;
+    _garlandPatternControl.selectedSegment = (NSInteger)s.garlandPattern;
+    _garlandPaletteControl.selectedSegment = (NSInteger)s.garlandPalette;
+    _sagSlider.doubleValue = s.garlandSag;
+    _treeCheck.state = s.showTree ? NSControlStateValueOn : NSControlStateValueOff;
+    _mainTreeCheck.state = s.showTree ? NSControlStateValueOn : NSControlStateValueOff;
+
+    _catEnableCheck.state = s.showCat ? NSControlStateValueOn : NSControlStateValueOff;
+    _mainCatCheck.state = s.showCat ? NSControlStateValueOn : NSControlStateValueOff;
+    _catCoatControl.selectedSegment = (NSInteger)s.catCoat;
+    _catScarfControl.selectedSegment = (NSInteger)s.catScarf;
+    _catBehaviorControl.selectedSegment = (NSInteger)s.catBehavior;
+    _laserToggleBtn.title = s.catLaserActive ? @"🔴 Laser: ON" : @"🔴 Laser: Off";
+    _squidwardCheck.state = s.showSquidward ? NSControlStateValueOn : NSControlStateValueOff;
+
+    [self updateValueLabels];
+}
+
+- (void)updateValueLabels {
+    SnowSettings *s = [SnowSettings shared];
+    _intensityValue.stringValue = [NSString stringWithFormat:@"%d", (int)round(s.intensity)];
+    _sizeValue.stringValue = [NSString stringWithFormat:@"%.1fx", s.flakeSize];
+    if (fabs(s.wind) < 0.08) {
+        _windValue.stringValue = @"Calm";
+    } else {
+        NSString *arrow = s.wind > 0 ? @"→" : @"←";
+        _windValue.stringValue = [NSString stringWithFormat:@"%@ %d%%", arrow, (int)round(fabs(s.wind) * 100)];
+    }
+    _driftValue.stringValue = [NSString stringWithFormat:@"%dpx", (int)round(s.maxDriftHeight)];
+    _sagValue.stringValue = [NSString stringWithFormat:@"%d%%", (int)round(s.garlandSag * 100)];
+    _volumeValue.stringValue = [NSString stringWithFormat:@"%d%%", (int)round(s.audioVolume * 100)];
+}
+
+#pragma mark - Actions
+
+- (void)audioChanged:(id)sender {
+    SnowSettings *s = [SnowSettings shared];
+    s.audioMode = (AudioMode)_audioModeControl.selectedSegment;
+    s.audioVolume = _volumeSlider.doubleValue;
+    [s save];
+    [[WinterAudioEngine shared] applySettings:s];
+    [self updateValueLabels];
+}
+
+- (void)presetClicked:(NSSegmentedControl *)sender {
+    [[SnowSettings shared] applyPreset:sender.selectedSegment];
+    [self syncFromSettings];
+    if (self.onPresetApplied) self.onPresetApplied();
+}
+
+- (void)mainQuickToggled:(NSButton *)sender {
+    SnowSettings *s = [SnowSettings shared];
+    s.showCat = (_mainCatCheck.state == NSControlStateValueOn);
+    s.showTree = (_mainTreeCheck.state == NSControlStateValueOn);
+    [s save];
+    [self syncFromSettings];
+}
+
+- (void)catSettingsChanged:(id)sender {
+    SnowSettings *s = [SnowSettings shared];
+    s.showCat = (_catEnableCheck.state == NSControlStateValueOn);
+    s.catCoat = (CatCoat)_catCoatControl.selectedSegment;
+    s.catScarf = (CatScarf)_catScarfControl.selectedSegment;
+    s.catBehavior = (CatBehavior)_catBehaviorControl.selectedSegment;
+    [s save];
+    [self syncFromSettings];
+}
+
+- (void)laserToggled:(id)sender {
+    SnowSettings *s = [SnowSettings shared];
+    s.catLaserActive = !s.catLaserActive;
+    if (s.catLaserActive) {
+        s.showCat = YES;
+        if (s.catBehavior == CatBehaviorSleep) s.catBehavior = CatBehaviorAuto;
+    }
+    [self syncFromSettings];
+}
+
+- (void)settingsChanged:(id)sender {
+    SnowSettings *s = [SnowSettings shared];
+    s.isEnabled = (_enabledSwitch.state == NSControlStateValueOn);
+    s.intensity = _intensitySlider.doubleValue;
+    s.flakeSize = _sizeSlider.doubleValue;
+    s.wind = _windSlider.doubleValue;
+    s.maxDriftHeight = _driftSlider.doubleValue;
+    s.accumulateOnWindows = (_winCheck.state == NSControlStateValueOn);
+    s.accumulateOnBottom = (_bottomCheck.state == NSControlStateValueOn);
+    s.cursorInteraction = (_cursorCheck.state == NSControlStateValueOn);
+    s.showIcicles = (_icicleCheck.state == NSControlStateValueOn);
+    s.showCornerFrost = (_frostCheck.state == NSControlStateValueOn);
+    s.garlandPreset = (GarlandPreset)_garlandPresetControl.selectedSegment;
+    s.garlandPattern = (GarlandPattern)_garlandPatternControl.selectedSegment;
+    s.garlandPalette = (GarlandPalette)_garlandPaletteControl.selectedSegment;
+    s.garlandSag = _sagSlider.doubleValue;
+    s.showTree = (_treeCheck.state == NSControlStateValueOn);
+    [s save];
+    [self updateValueLabels];
+}
+
+- (void)loginToggled:(NSButton *)sender {
+    if (@available(macOS 13.0, *)) {
+        NSError *err = nil;
+        if (sender.state == NSControlStateValueOn) {
+            [[SMAppService mainAppService] registerAndReturnError:&err];
+        } else {
+            [[SMAppService mainAppService] unregisterAndReturnError:&err];
+        }
+        if (err) {
+            sender.state = ([SMAppService mainAppService].status == SMAppServiceStatusEnabled)
+                ? NSControlStateValueOn : NSControlStateValueOff;
+        }
+    }
+}
+
+- (void)clearSnowClicked:(id)sender { if (self.onClearSnow) self.onClearSnow(); }
+- (void)removeAllClicked:(id)sender { if (self.onRemoveAll) self.onRemoveAll(); }
+- (void)randomClicked:(id)sender { if (self.onRandomSurprise) self.onRandomSurprise(); }
+- (void)resetClicked:(id)sender {
+    if (self.onResetDefaults) self.onResetDefaults();
+    [self syncFromSettings];
+}
+- (void)shakeClicked:(id)sender { if (self.onShakeAll) self.onShakeAll(); }
+- (void)plowClicked:(id)sender { if (self.onLaunchPlows) self.onLaunchPlows(); }
+- (void)snowmanClicked:(id)sender { if (self.onSculptSnowman) self.onSculptSnowman(); }
+- (void)hangGarlandClicked:(id)sender { if (self.onHangGarland) self.onHangGarland(); }
+- (void)clearCustomGarlandsClicked:(id)sender { if (self.onClearCustomGarlands) self.onClearCustomGarlands(); }
+- (void)snowballClicked:(id)sender { if (self.onSnowballFight) self.onSnowballFight(); }
+- (void)dropTreatClicked:(id)sender { if (self.onDropTreat) self.onDropTreat(); }
+- (void)tornadoClicked:(id)sender { if (self.onSnowTornado) self.onSnowTornado(); }
+- (void)explosionClicked:(id)sender { if (self.onSnowExplosion) self.onSnowExplosion(); }
+- (void)patrickClicked:(id)sender { if (self.onSummonPatrick) self.onSummonPatrick(); }
+- (void)collabPatrickSquidClicked:(id)sender {
+    if (self.onCollabPatrickSquidward) self.onCollabPatrickSquidward();
+    [self syncFromSettings];
+}
+- (void)squidwardToggled:(NSButton *)sender {
+    SnowSettings *s = [SnowSettings shared];
+    s.showSquidward = (sender.state == NSControlStateValueOn);
+    [s save];
+}
+- (void)quitClicked:(id)sender { if (self.onQuit) self.onQuit(); }
+
+@end
