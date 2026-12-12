@@ -22,8 +22,9 @@ static inline SnowFlake makeSnowParticle(CGFloat x, CGFloat y, CGFloat vx, CGFlo
     f.swaySpeed = randRange(1.8, 4.2);
     f.swayAmp = (kind == FlakeKindPowder) ? randRange(16.0, 34.0) : randRange(4.0, 12.0);
     f.angle = randRange(0.0, (CGFloat)(M_PI * 2.0));
-    f.spin = (kind == FlakeKindSnowball) ? randRange(-5.0, 5.0) : randRange(-3.5, 3.5);
+    f.spin = (size > 8.0) ? randRange(-2.6, 2.6) : randRange(-3.8, 3.8);
     f.kind = kind;
+    f.variant = (uint8_t)arc4random_uniform(6);
     f.isClump = YES;
     f.ignoreWindowID = ignoreID;
     f.ignoreTimer = (ignoreID != 0) ? 0.35 : 0.0;
@@ -31,7 +32,7 @@ static inline SnowFlake makeSnowParticle(CGFloat x, CGFloat y, CGFloat vx, CGFlo
 }
 
 static inline SnowFlake makeClump(CGFloat x, CGFloat y, CGFloat vx, CGFloat vy, CGFloat size, NSInteger ignoreID) {
-    FlakeKind k = (size < 2.8) ? FlakeKindPowder : ((size > 7.2) ? FlakeKindSnowball : FlakeKindClod);
+    FlakeKind k = (size < 2.6) ? FlakeKindPowder : FlakeKindClod;
     return makeSnowParticle(x, y, vx, vy, size, k, ignoreID);
 }
 
@@ -251,27 +252,27 @@ static CGFloat smoothNoise1D(CGFloat x, uint32_t seed) {
         }
 
         if (clumpBlock && removed > 0.6) {
-            // 1. Thick snow breaks off into heavy tumbling snowballs!
-            if (h > 18.0 && removed > 5.0 && (i % 6 == 0) && randUnit() < 0.75) {
+            // 1. Thick snow breaks off into heavy irregular tumbling snow slabs/chunks (NOT round balls!)
+            if (h > 16.0 && removed > 4.5 && (i % 5 == 0) && randUnit() < 0.78) {
                 CGFloat x = _originX + (CGFloat)i * _binWidth;
                 CGFloat y = _baseY - (remaining + removed * 0.50);
-                CGFloat ballR = MIN(15.0, 7.2 + h * 0.095 + randRange(-0.8, 1.4));
+                CGFloat slabR = MIN(14.5, 7.2 + h * 0.095 + randRange(-1.0, 1.8));
                 CGFloat vx = baseVx * 0.8 + randRange(-18.0, 18.0);
-                CGFloat vy = randRange(25.0, 72.0); // Slides DOWN off the ledge!
-                clumpBlock(makeSnowParticle(x, y, vx, vy, ballR, FlakeKindSnowball, winID));
+                CGFloat vy = randRange(24.0, 70.0); // Slides DOWN off the ledge!
+                clumpBlock(makeSnowParticle(x, y, vx, vy, slabR, FlakeKindClod, winID));
             }
 
-            // 2. Irregular snow chunks sliding downward + soft lingering powder mist
+            // 2. Varied ragged snow chunks sliding downward + soft lingering powder mist
             NSInteger layers = MAX(1, MIN(3, (NSInteger)ceil(removed / 13.0)));
             for (NSInteger L = 0; L < layers; L++) {
                 CGFloat fracY = ((CGFloat)L + randUnit()) / (CGFloat)layers;
                 CGFloat y = _baseY - (remaining + removed * fracY);
                 CGFloat x = _originX + (CGFloat)i * _binWidth + randRange(-2.5, 2.5);
-                BOOL isPowder = (L > 0 && randUnit() < 0.55);
+                BOOL isPowder = (L > 0 && randUnit() < 0.50);
                 FlakeKind kind = isPowder ? FlakeKindPowder : FlakeKindClod;
                 CGFloat r = isPowder
-                    ? randRange(1.5, 2.8)
-                    : MIN(6.8, 3.2 + MIN(removed, 22.0) * 0.15 + randRange(-0.3, 0.7));
+                    ? randRange(1.6, 3.0)
+                    : MIN(7.8, 3.4 + MIN(removed, 24.0) * 0.16 + randRange(-0.5, 1.2));
                 CGFloat spread = isPowder ? 34.0 : 16.0;
                 CGFloat vx = baseVx + randRange(-spread, spread);
                 // Pure natural downward gravity drop (no popcorn bounce upward!)
@@ -339,8 +340,6 @@ static CGFloat smoothNoise1D(CGFloat x, uint32_t seed) {
     CGPoint _lastMouse;
     BOOL _hasLastMouse;
     NSInteger _relaxCounter;
-    CGFloat _cursorRollSnow;
-    CGFloat _cursorRollCooldown;
 }
 
 static const NSInteger kMaxClumps = 2200;
@@ -417,6 +416,7 @@ static const NSInteger kMaxClumps = 2200;
     f.angle = randRange(0.0, (CGFloat)(M_PI * 2.0));
     f.spin = (kind == FlakeKindCrystal) ? randRange(-1.6, 1.6) : randRange(-0.9, 0.9);
     f.kind = kind;
+    f.variant = 0;
     f.isClump = NO;
     f.ignoreWindowID = 0;
     f.ignoreTimer = 0.0;
@@ -698,9 +698,7 @@ static const NSInteger kMaxClumps = 2200;
         }
     }
 
-    // 2. Cursor velocity, drift brushing & fast-swipe snowball rolling!
-    _cursorRollCooldown = MAX(0.0, _cursorRollCooldown - clampedDt);
-    _cursorRollSnow = MAX(0.0, _cursorRollSnow - 24.0 * clampedDt);
+    // 2. Cursor velocity & drift brushing
     CGVector cursorVel = CGVectorMake(0, 0);
     if (hasMouse) {
         if (_hasLastMouse) {
@@ -716,30 +714,14 @@ static const NSInteger kMaxClumps = 2200;
             void (^addClump)(SnowFlake) = ^(SnowFlake c) {
                 [weakSelf appendFlake:c];
             };
-            CGFloat carvedThisFrame = 0.0;
-            NSInteger carvedWinID = 0;
             for (NSNumber *idNum in _orderedWindowIDs) {
                 SnowDrift *drift = _windowDrifts[idNum];
                 if (drift) {
-                    CGFloat c = [drift brushAtCursor:mouseLocal cursorVelocity:cursorVel brushRadius:34.0 windowID:idNum.integerValue onClump:addClump];
-                    if (c > 0.0) { carvedThisFrame += c; carvedWinID = idNum.integerValue; }
+                    [drift brushAtCursor:mouseLocal cursorVelocity:cursorVel brushRadius:34.0 windowID:idNum.integerValue onClump:addClump];
                 }
             }
             if (settings.accumulateOnBottom) {
-                carvedThisFrame += [_bottomDrift brushAtCursor:mouseLocal cursorVelocity:cursorVel brushRadius:40.0 windowID:0 onClump:addClump];
-            }
-
-            // Fast cursor swipe through snow rolls up a real tumbling snowball that shatters when it lands!
-            if (mSpeed > 380.0 && carvedThisFrame > 0.5) {
-                _cursorRollSnow += carvedThisFrame;
-                if (_cursorRollSnow >= 18.0 && _cursorRollCooldown <= 0.0) {
-                    CGFloat ballR = MIN(14.5, 8.0 + (_cursorRollSnow - 18.0) * 0.12);
-                    CGFloat svx = MAX(-240.0, MIN(240.0, cursorVel.dx * 0.24));
-                    CGFloat svy = MAX(-160.0, MIN(20.0, cursorVel.dy * 0.18 - 65.0));
-                    [self appendFlake:makeSnowParticle(mouseLocal.x, mouseLocal.y - 4.0, svx, svy, ballR, FlakeKindSnowball, carvedWinID)];
-                    _cursorRollSnow = 0.0;
-                    _cursorRollCooldown = 0.26;
-                }
+                [_bottomDrift brushAtCursor:mouseLocal cursorVelocity:cursorVel brushRadius:40.0 windowID:0 onClump:addClump];
             }
         }
     } else {
@@ -853,13 +835,13 @@ static const NSInteger kMaxClumps = 2200;
                             if (f.isClump || randUnit() < stickChance) {
                                 CGFloat amt = (f.kind == FlakeKindSnowball) ? (f.radius * 1.45) : (f.isClump ? MIN(6.5, f.radius * 1.15) : (f.radius * 0.52));
                                 [drift addSnowAtScreenX:f.x amount:amt maxHeight:maxDrift];
-                                // Heavy falling snowballs SHATTER on impact into a splash of fluffy snow & powder!
-                                if (f.kind == FlakeKindSnowball) {
-                                    for (int sp = 0; sp < 10; sp++) {
+                                // Heavy falling snow slabs shatter on impact into smaller irregular chunks & powder!
+                                if (f.kind == FlakeKindSnowball || (f.kind == FlakeKindClod && f.radius >= 8.5)) {
+                                    for (int sp = 0; sp < 8; sp++) {
                                         CGFloat svx = randRange(-75.0, 75.0);
-                                        CGFloat svy = -randRange(25.0, 95.0);
-                                        FlakeKind sk = (sp < 6) ? FlakeKindPowder : FlakeKindClod;
-                                        [self appendFlake:makeSnowParticle(f.x + randRange(-8, 8), surfaceY - 2.0, svx, svy, sk == FlakeKindPowder ? randRange(1.6, 3.0) : randRange(2.6, 4.4), sk, winID)];
+                                        CGFloat svy = -randRange(20.0, 85.0);
+                                        FlakeKind sk = (sp < 4) ? FlakeKindPowder : FlakeKindClod;
+                                        [self appendFlake:makeSnowParticle(f.x + randRange(-8, 8), surfaceY - 2.0, svx, svy, sk == FlakeKindPowder ? randRange(1.6, 3.0) : randRange(2.6, 4.8), sk, winID)];
                                     }
                                 }
                                 landed = YES;
@@ -880,12 +862,12 @@ static const NSInteger kMaxClumps = 2200;
             if (f.y >= surfaceY) {
                 CGFloat amt = (f.kind == FlakeKindSnowball) ? (f.radius * 1.6) : (f.isClump ? MIN(7.0, f.radius * 1.25) : (f.radius * 0.55));
                 [_bottomDrift addSnowAtScreenX:f.x amount:amt maxHeight:maxDrift * 1.45];
-                if (f.kind == FlakeKindSnowball) {
-                    for (int sp = 0; sp < 10; sp++) {
+                if (f.kind == FlakeKindSnowball || (f.kind == FlakeKindClod && f.radius >= 8.5)) {
+                    for (int sp = 0; sp < 8; sp++) {
                         CGFloat svx = randRange(-85.0, 85.0);
-                        CGFloat svy = -randRange(30.0, 105.0);
-                        FlakeKind sk = (sp < 6) ? FlakeKindPowder : FlakeKindClod;
-                        [self appendFlake:makeSnowParticle(f.x + randRange(-10, 10), surfaceY - 2.0, svx, svy, sk == FlakeKindPowder ? randRange(1.6, 3.0) : randRange(2.6, 4.4), sk, 0)];
+                        CGFloat svy = -randRange(25.0, 95.0);
+                        FlakeKind sk = (sp < 4) ? FlakeKindPowder : FlakeKindClod;
+                        [self appendFlake:makeSnowParticle(f.x + randRange(-10, 10), surfaceY - 2.0, svx, svy, sk == FlakeKindPowder ? randRange(1.6, 3.0) : randRange(2.6, 4.8), sk, 0)];
                     }
                 }
                 landed = YES;

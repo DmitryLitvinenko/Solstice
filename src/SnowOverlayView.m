@@ -5,7 +5,7 @@
     CGImageRef _flakeSprite;
     CGImageRef _tuftSprite;
     CGImageRef _crystalSprite;
-    CGImageRef _clodSprite;
+    CGImageRef _clodSprites[6];
     CGImageRef _frostSprite;
     CGImageRef _warmGlowSprite;
     CGGradientRef _driftGradient;
@@ -31,7 +31,9 @@
         _flakeSprite = [self createFlakeSpriteOfSize:24];
         _tuftSprite = [self createTuftSpriteOfSize:28];
         _crystalSprite = [self createCrystalSpriteOfSize:32];
-        _clodSprite = [self createClodSpriteOfSize:32];
+        for (int v = 0; v < 6; v++) {
+            _clodSprites[v] = [self createClodSpriteOfSize:48 variant:v];
+        }
         _frostSprite = [self createRadialSpriteOfSize:64 r:0.86 g:0.94 b:1.0 a:1.0];
         _warmGlowSprite = [self createRadialSpriteOfSize:64 r:1.0 g:0.78 b:0.36 a:1.0];
 
@@ -61,7 +63,9 @@
     if (_flakeSprite) CGImageRelease(_flakeSprite);
     if (_tuftSprite) CGImageRelease(_tuftSprite);
     if (_crystalSprite) CGImageRelease(_crystalSprite);
-    if (_clodSprite) CGImageRelease(_clodSprite);
+    for (int v = 0; v < 6; v++) {
+        if (_clodSprites[v]) CGImageRelease(_clodSprites[v]);
+    }
     if (_frostSprite) CGImageRelease(_frostSprite);
     if (_warmGlowSprite) CGImageRelease(_warmGlowSprite);
     if (_driftGradient) CGGradientRelease(_driftGradient);
@@ -217,33 +221,94 @@
     return img;
 }
 
-- (CGImageRef)createClodSpriteOfSize:(int)size {
+- (CGImageRef)createClodSpriteOfSize:(int)size variant:(int)variant {
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef ctx = CGBitmapContextCreate(NULL, (size_t)size, (size_t)size, 8, 0, cs, kCGImageAlphaPremultipliedLast);
     if (!ctx) { CGColorSpaceRelease(cs); return NULL; }
     CGFloat s = (CGFloat)size;
-    // Irregular lumpy snow chunk/slab (faceted & asymmetric, looks like broken roof snow!)
     CGMutablePathRef path = CGPathCreateMutable();
-    CGPathMoveToPoint(path, NULL, s * 0.14, s * 0.48);
-    CGPathAddLineToPoint(path, NULL, s * 0.28, s * 0.20);
-    CGPathAddLineToPoint(path, NULL, s * 0.64, s * 0.16);
-    CGPathAddLineToPoint(path, NULL, s * 0.88, s * 0.38);
-    CGPathAddLineToPoint(path, NULL, s * 0.80, s * 0.74);
-    CGPathAddLineToPoint(path, NULL, s * 0.46, s * 0.86);
-    CGPathAddLineToPoint(path, NULL, s * 0.18, s * 0.72);
+
+    switch (variant % 6) {
+        case 0: // Wide broken roof-snow slab (elongated & jagged)
+            CGPathMoveToPoint(path, NULL, s * 0.06, s * 0.56);
+            CGPathAddLineToPoint(path, NULL, s * 0.20, s * 0.32);
+            CGPathAddLineToPoint(path, NULL, s * 0.52, s * 0.28);
+            CGPathAddLineToPoint(path, NULL, s * 0.78, s * 0.34);
+            CGPathAddLineToPoint(path, NULL, s * 0.94, s * 0.50);
+            CGPathAddLineToPoint(path, NULL, s * 0.84, s * 0.68);
+            CGPathAddLineToPoint(path, NULL, s * 0.56, s * 0.72);
+            CGPathAddLineToPoint(path, NULL, s * 0.28, s * 0.66);
+            CGPathAddLineToPoint(path, NULL, s * 0.10, s * 0.68);
+            break;
+        case 1: // Angular fractured snow wedge
+            CGPathMoveToPoint(path, NULL, s * 0.14, s * 0.76);
+            CGPathAddLineToPoint(path, NULL, s * 0.34, s * 0.16);
+            CGPathAddLineToPoint(path, NULL, s * 0.62, s * 0.24);
+            CGPathAddLineToPoint(path, NULL, s * 0.88, s * 0.62);
+            CGPathAddLineToPoint(path, NULL, s * 0.64, s * 0.82);
+            CGPathAddLineToPoint(path, NULL, s * 0.36, s * 0.70);
+            break;
+        case 2: // Long broken snow shelf strip
+            CGPathMoveToPoint(path, NULL, s * 0.05, s * 0.44);
+            CGPathAddLineToPoint(path, NULL, s * 0.30, s * 0.36);
+            CGPathAddLineToPoint(path, NULL, s * 0.68, s * 0.32);
+            CGPathAddLineToPoint(path, NULL, s * 0.95, s * 0.40);
+            CGPathAddLineToPoint(path, NULL, s * 0.90, s * 0.58);
+            CGPathAddLineToPoint(path, NULL, s * 0.60, s * 0.56);
+            CGPathAddLineToPoint(path, NULL, s * 0.36, s * 0.64);
+            CGPathAddLineToPoint(path, NULL, s * 0.08, s * 0.58);
+            break;
+        case 3: // Asymmetric bumpy drift chunk
+            CGPathMoveToPoint(path, NULL, s * 0.12, s * 0.52);
+            CGPathAddLineToPoint(path, NULL, s * 0.24, s * 0.22);
+            CGPathAddLineToPoint(path, NULL, s * 0.48, s * 0.14);
+            CGPathAddLineToPoint(path, NULL, s * 0.70, s * 0.28);
+            CGPathAddLineToPoint(path, NULL, s * 0.90, s * 0.46);
+            CGPathAddLineToPoint(path, NULL, s * 0.78, s * 0.74);
+            CGPathAddLineToPoint(path, NULL, s * 0.52, s * 0.84);
+            CGPathAddLineToPoint(path, NULL, s * 0.26, s * 0.78);
+            break;
+        case 4: // L-shaped broken snow crust
+            CGPathMoveToPoint(path, NULL, s * 0.14, s * 0.22);
+            CGPathAddLineToPoint(path, NULL, s * 0.44, s * 0.16);
+            CGPathAddLineToPoint(path, NULL, s * 0.52, s * 0.48);
+            CGPathAddLineToPoint(path, NULL, s * 0.88, s * 0.52);
+            CGPathAddLineToPoint(path, NULL, s * 0.82, s * 0.78);
+            CGPathAddLineToPoint(path, NULL, s * 0.24, s * 0.76);
+            CGPathAddLineToPoint(path, NULL, s * 0.12, s * 0.54);
+            break;
+        default: // Ragged crumbling cluster of ragged snow bits
+            CGPathMoveToPoint(path, NULL, s * 0.10, s * 0.42);
+            CGPathAddLineToPoint(path, NULL, s * 0.30, s * 0.24);
+            CGPathAddLineToPoint(path, NULL, s * 0.46, s * 0.34);
+            CGPathAddLineToPoint(path, NULL, s * 0.68, s * 0.18);
+            CGPathAddLineToPoint(path, NULL, s * 0.88, s * 0.38);
+            CGPathAddLineToPoint(path, NULL, s * 0.72, s * 0.60);
+            CGPathAddLineToPoint(path, NULL, s * 0.82, s * 0.76);
+            CGPathAddLineToPoint(path, NULL, s * 0.48, s * 0.72);
+            CGPathAddLineToPoint(path, NULL, s * 0.22, s * 0.82);
+            CGPathAddLineToPoint(path, NULL, s * 0.16, s * 0.58);
+            break;
+    }
     CGPathCloseSubpath(path);
 
-    CGContextSetRGBFillColor(ctx, 0.94, 0.97, 1.0, 0.96);
+    // Main bright snow body
+    CGContextSetRGBFillColor(ctx, 0.95, 0.98, 1.0, 0.96);
     CGContextAddPath(ctx, path);
     CGContextFillPath(ctx);
 
-    // Subtle cool icy underside shading
-    CGContextSetRGBFillColor(ctx, 0.80, 0.89, 0.98, 0.55);
-    CGContextFillEllipseInRect(ctx, CGRectMake(s * 0.26, s * 0.52, s * 0.50, s * 0.30));
+    // Subtle cool icy shading along the bottom edge (clipped to the chunk silhouette)
+    CGContextSaveGState(ctx);
+    CGContextAddPath(ctx, path);
+    CGContextClip(ctx);
+    CGContextSetRGBFillColor(ctx, 0.78, 0.88, 0.98, 0.52);
+    CGContextFillRect(ctx, CGRectMake(0, s * 0.56, s, s * 0.44));
+    CGContextRestoreGState(ctx);
 
-    // Crisp snow highlight edge
-    CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.9);
-    CGContextSetLineWidth(ctx, 1.1);
+    // Crisp sunlit snow edge
+    CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.92);
+    CGContextSetLineWidth(ctx, 1.2);
+    CGContextSetLineJoin(ctx, kCGLineJoinRound);
     CGContextAddPath(ctx, path);
     CGContextStrokePath(ctx);
     CGPathRelease(path);
@@ -434,9 +499,14 @@
             } else if (f.kind == FlakeKindTuft && _tuftSprite) {
                 sprite = _tuftSprite;
                 scaleMul = 2.5;
-            } else if (f.kind == FlakeKindClod && _clodSprite) {
-                sprite = _clodSprite;
-                scaleMul = 2.6;
+            } else if (f.kind == FlakeKindPowder && _tuftSprite) {
+                sprite = _tuftSprite;
+                scaleMul = 2.4;
+                rotate = YES;
+            } else if (f.kind == FlakeKindClod) {
+                CGImageRef clod = _clodSprites[f.variant % 6];
+                if (clod) sprite = clod;
+                scaleMul = 2.9;
                 rotate = YES;
             }
 

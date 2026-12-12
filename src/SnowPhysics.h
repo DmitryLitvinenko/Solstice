@@ -25,6 +25,7 @@ typedef struct {
     CGFloat angle;
     CGFloat spin;
     FlakeKind kind;
+    uint8_t variant;
     BOOL isClump;
     NSInteger ignoreWindowID; // 0 = none
     CGFloat ignoreTimer;
