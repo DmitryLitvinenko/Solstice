@@ -28,7 +28,6 @@
     NSButton *_winCheck;
     NSButton *_bottomCheck;
     NSButton *_cursorCheck;
-    NSButton *_icicleCheck;
     NSButton *_frostCheck;
 
     // Lights tab
@@ -261,12 +260,10 @@ static const CGFloat kContentWidth = 296.0;
     _winCheck = [NSButton checkboxWithTitle:@"Window Drifts" target:self action:@selector(settingsChanged:)];
     _bottomCheck = [NSButton checkboxWithTitle:@"Bottom Drift" target:self action:@selector(settingsChanged:)];
     _cursorCheck = [NSButton checkboxWithTitle:@"Cursor Brush" target:self action:@selector(settingsChanged:)];
-    _icicleCheck = [NSButton checkboxWithTitle:@"Icicles" target:self action:@selector(settingsChanged:)];
     _frostCheck = [NSButton checkboxWithTitle:@"Corner Frost" target:self action:@selector(settingsChanged:)];
 
     [s addArrangedSubview:[self makePairRow:_winCheck right:_bottomCheck]];
-    [s addArrangedSubview:[self makePairRow:_cursorCheck right:_icicleCheck]];
-    [s addArrangedSubview:_frostCheck];
+    [s addArrangedSubview:[self makePairRow:_cursorCheck right:_frostCheck]];
 
     return s;
 }
@@ -516,7 +513,6 @@ static const CGFloat kContentWidth = 296.0;
     _winCheck.state = s.accumulateOnWindows ? NSControlStateValueOn : NSControlStateValueOff;
     _bottomCheck.state = s.accumulateOnBottom ? NSControlStateValueOn : NSControlStateValueOff;
     _cursorCheck.state = s.cursorInteraction ? NSControlStateValueOn : NSControlStateValueOff;
-    _icicleCheck.state = s.showIcicles ? NSControlStateValueOn : NSControlStateValueOff;
     _frostCheck.state = s.showCornerFrost ? NSControlStateValueOn : NSControlStateValueOff;
 
     _garlandPresetControl.selectedSegment = (NSInteger)s.garlandPreset;
@@ -607,7 +603,6 @@ static const CGFloat kContentWidth = 296.0;
     s.accumulateOnWindows = (_winCheck.state == NSControlStateValueOn);
     s.accumulateOnBottom = (_bottomCheck.state == NSControlStateValueOn);
     s.cursorInteraction = (_cursorCheck.state == NSControlStateValueOn);
-    s.showIcicles = (_icicleCheck.state == NSControlStateValueOn);
     s.showCornerFrost = (_frostCheck.state == NSControlStateValueOn);
     s.garlandPreset = (GarlandPreset)_garlandPresetControl.selectedSegment;
     s.garlandPattern = (GarlandPattern)_garlandPatternControl.selectedSegment;

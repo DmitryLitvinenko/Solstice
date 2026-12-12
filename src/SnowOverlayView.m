@@ -77,7 +77,7 @@
         self.layer.backgroundColor = [NSColor clearColor].CGColor;
 
         // 3-layer composited hierarchy:
-        // 1. Static layer (drifts, icicles, frost, garlands, tree) — redrawn on change / <=15 Hz
+        // 1. Static layer (drifts, frost, garlands, tree) — redrawn on change / <=15 Hz
         // 2. Dynamic layer (cat, snowmen, snowplows, effects, HUD) — sleeps at 0% CPU when empty
         // 3. Metal GPU layer (all falling snow particles in 1 instanced draw call)
         _staticView = [[SolsticeStaticLayerView alloc] initWithFrame:self.bounds];
@@ -116,8 +116,8 @@
 
         CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
         CGFloat gradComps[8] = {
-            1.0, 1.0, 1.0, 0.98,
-            0.87, 0.93, 0.99, 0.88
+            1.0, 1.0, 1.0, 1.0,
+            0.90, 0.95, 1.0, 1.0
         };
         CGFloat locs[2] = { 0.0, 1.0 };
         _driftGradient = CGGradientCreateWithColorComponents(cs, gradComps, locs, 2);
@@ -125,7 +125,7 @@
         CGFloat shadowComps[4] = { 0.50, 0.64, 0.80, 0.42 };
         _shadowColor = CGColorCreate(cs, shadowComps);
 
-        CGFloat fillComps[4] = { 0.96, 0.98, 1.0, 0.95 };
+        CGFloat fillComps[4] = { 0.97, 0.99, 1.0, 1.0 };
         _snowFillColor = CGColorCreate(cs, fillComps);
 
         CGFloat dropComps[4] = { 0.0, 0.0, 0.0, 0.28 };
@@ -169,7 +169,6 @@
 - (NSUInteger)computeStaticSignatureWithSettings:(SnowSettings *)settings {
     NSUInteger h = (NSUInteger)settings.isEnabled;
     h = h * 31 + (NSUInteger)settings.showCornerFrost;
-    h = h * 31 + (NSUInteger)settings.showIcicles;
     h = h * 31 + (NSUInteger)(_scene.isPrimaryScreen && settings.showTree);
     h = h * 31 + (NSUInteger)settings.garlandPreset;
     h = h * 31 + (NSUInteger)settings.garlandPattern;
@@ -178,7 +177,6 @@
     h = h * 31 + _scene.windowGarlands.count;
     h = h * 31 + _scene.frameGarlands.count;
     h = h * 31 + (_scene.menuBarGarland != nil ? 1 : 0);
-    h = h * 31 + _scene.windowIcicles.count;
     return h;
 }
 
@@ -194,7 +192,7 @@
     if (!_metalSnowView.metalAvailable && _physics.flakeCount > 0) return self.bounds;
     if (self.interactionMode != OverlayModeNone) return self.bounds;
     if (_scene.tornado.active || _scene.explosionProgress > 0.0 ||
-        _scene.fallingShards.count > 0 || _scene.splats.count > 0 ||
+        _scene.splats.count > 0 ||
         _scene.thrownBalls.count > 0 || _scene.previewGarland != nil) {
         return self.bounds;
     }
@@ -647,14 +645,10 @@
         [self drawCornerFrostInContext:ctx];
     }
 
-    // 1. Window icicles & snowdrifts back-to-front
+    // 1. Window snowdrifts back-to-front
     NSArray<NSNumber *> *ordered = _physics.orderedWindowIDs;
     for (NSInteger i = (NSInteger)ordered.count - 1; i >= 0; i--) {
         NSNumber *idNum = ordered[(NSUInteger)i];
-        if (settings.showIcicles) {
-            WindowIcicles *ic = _scene.windowIcicles[idNum];
-            if (ic) [self drawWindowIcicles:ic inContext:ctx];
-        }
         SnowDrift *drift = _physics.windowDrifts[idNum];
         if (drift && [drift maxCurrentHeight] > 0.6) {
             [self drawDrift:drift inContext:ctx];
@@ -708,11 +702,6 @@
     CGContextClearRect(ctx, dirtyRect);
     SnowSettings *settings = [SnowSettings shared];
     if (!settings.isEnabled) return;
-
-    // Falling ice shards
-    for (FallingShard *sh in _scene.fallingShards) {
-        [self drawFallingShard:sh inContext:ctx];
-    }
 
     // Live dragging preview garland
     if (_scene.previewGarland) {
@@ -896,7 +885,8 @@
             CGContextAddPath(ctx, path);
             CGContextClip(ctx);
             CGContextDrawLinearGradient(
-                ctx, _driftGradient, CGPointMake(0, baseY - maxH), CGPointMake(0, baseY), 0
+                ctx, _driftGradient, CGPointMake(0, baseY - maxH), CGPointMake(0, baseY),
+                kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation
             );
             CGContextRestoreGState(ctx);
 
@@ -1707,7 +1697,7 @@
     [pop.text drawAtPoint:NSMakePoint(pop.x - sz.width * 0.5, pop.y - sz.height * 0.5) withAttributes:attrs];
 }
 
-#pragma mark - Corner Frost, Icicles & Garlands
+#pragma mark - Corner Frost & Garlands
 
 - (void)drawCornerFrostInContext:(CGContextRef)ctx {
     if (!_frostSprite) return;
@@ -1728,53 +1718,6 @@
         CGContextDrawImage(ctx, CGRectMake(corners[k][0] - maxR, corners[k][1] - maxR, maxR * 2.0, maxR * 2.0), _frostSprite);
     }
     CGContextSetAlpha(ctx, 1.0);
-}
-
-- (void)drawWindowIcicles:(WindowIcicles *)ic inContext:(CGContextRef)ctx {
-    CGContextSaveGState(ctx);
-    for (NSUInteger i = 0; i < ic.offsets.count; i++) {
-        CGFloat len = ic.lengths[i].doubleValue;
-        if (len < 2.0) continue;
-        CGFloat x = ic.originX + ic.offsets[i].doubleValue;
-        if (x > ic.originX + ic.width - 10.0) continue;
-        CGFloat w = MAX(2.0, MIN(4.2, len * 0.19));
-
-        CGMutablePathRef path = CGPathCreateMutable();
-        CGPathMoveToPoint(path, NULL, x - w, ic.bottomY - 1.0);
-        CGPathAddLineToPoint(path, NULL, x + w, ic.bottomY - 1.0);
-        CGPathAddLineToPoint(path, NULL, x, ic.bottomY + len);
-        CGPathCloseSubpath(path);
-
-        CGContextSetRGBFillColor(ctx, 0.80, 0.92, 1.0, 0.72);
-        CGContextAddPath(ctx, path);
-        CGContextFillPath(ctx);
-
-        CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.78);
-        CGContextSetLineWidth(ctx, 0.7);
-        CGContextMoveToPoint(ctx, x - w * 0.45, ic.bottomY);
-        CGContextAddLineToPoint(ctx, x, ic.bottomY + len * 0.85);
-        CGContextStrokePath(ctx);
-
-        CGPathRelease(path);
-    }
-    CGContextRestoreGState(ctx);
-}
-
-- (void)drawFallingShard:(FallingShard *)sh inContext:(CGContextRef)ctx {
-    CGContextSaveGState(ctx);
-    CGContextTranslateCTM(ctx, sh.x, sh.y);
-    CGContextRotateCTM(ctx, sh.angle);
-    CGFloat w = MAX(2.0, MIN(3.8, sh.length * 0.18));
-    CGMutablePathRef path = CGPathCreateMutable();
-    CGPathMoveToPoint(path, NULL, -w, -sh.length * 0.5);
-    CGPathAddLineToPoint(path, NULL, w, -sh.length * 0.5);
-    CGPathAddLineToPoint(path, NULL, 0, sh.length * 0.5);
-    CGPathCloseSubpath(path);
-    CGContextSetRGBFillColor(ctx, 0.84, 0.95, 1.0, 0.82);
-    CGContextAddPath(ctx, path);
-    CGContextFillPath(ctx);
-    CGPathRelease(path);
-    CGContextRestoreGState(ctx);
 }
 
 - (void)drawGarland:(GarlandString *)g pattern:(GarlandPattern)pattern palette:(GarlandPalette)palette inContext:(CGContextRef)ctx {

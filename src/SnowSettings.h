@@ -61,7 +61,6 @@ typedef NS_ENUM(NSInteger, AudioMode) {
 @property (nonatomic, assign) BOOL accumulateOnBottom;
 @property (nonatomic, assign) BOOL cursorInteraction;
 @property (nonatomic, assign) BOOL showTree;
-@property (nonatomic, assign) BOOL showIcicles;
 @property (nonatomic, assign) BOOL showCornerFrost;
 
 // Garlands

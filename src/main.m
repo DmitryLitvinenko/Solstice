@@ -399,9 +399,8 @@
         [ov.scene clearSnowmenWithPhysics:ov.physics burst:NO];
         [ov.scene clearCustomGarlands];
         [ov.scene.plows removeAllObjects];
-        [ov.scene.windowIcicles removeAllObjects];
-        [ov.scene.fallingShards removeAllObjects];
         [ov.scene resetSnowballGame];
+        [ov.view invalidateStaticLayer];
     }
 }
 

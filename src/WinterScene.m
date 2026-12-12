@@ -44,12 +44,6 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 }
 @end
 
-@implementation WindowIcicles
-@end
-
-@implementation FallingShard
-@end
-
 @implementation CatTreat
 @end
 
@@ -108,8 +102,6 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         _squidward.grumbleCooldown = 5.0;
         _tornado = [[SnowTornado alloc] init];
         _explosionProgress = 0.0;
-        _windowIcicles = [NSMutableDictionary dictionary];
-        _fallingShards = [NSMutableArray array];
         _menuBarHeight = 25.0;
         [self buildMenuBarGarland];
         [self buildFrameGarlands];
@@ -206,33 +198,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 }
 
 - (void)handlePassiveClickAt:(CGPoint)pt physics:(SnowPhysics *)physics settings:(SnowSettings *)settings {
-    // 1. Click near any window icicles to snap them off into falling ice shards!
-    if (settings.showIcicles) {
-        for (WindowIcicles *ic in _windowIcicles.allValues) {
-            if (pt.y >= ic.bottomY - 14.0 && pt.y <= ic.bottomY + 38.0 &&
-                pt.x >= ic.originX - 24.0 && pt.x <= ic.originX + ic.width + 24.0) {
-                for (NSUInteger j = 0; j < ic.lengths.count; j++) {
-                    CGFloat len = ic.lengths[j].doubleValue;
-                    if (len < 3.0) continue;
-                    CGFloat ix = ic.originX + ic.offsets[j].doubleValue;
-                    if (fabs(ix - pt.x) < 48.0) {
-                        FallingShard *sh = [[FallingShard alloc] init];
-                        sh.x = ix;
-                        sh.y = ic.bottomY + len * 0.5;
-                        sh.vx = (ix - pt.x) * 1.4 + wsRandRange(-25.0, 25.0);
-                        sh.vy = wsRandRange(15.0, 65.0);
-                        sh.length = len;
-                        sh.angle = 0.0;
-                        sh.spin = wsRandRange(-7.0, 7.0);
-                        [_fallingShards addObject:sh];
-                        ic.lengths[j] = @(0.0);
-                    }
-                }
-            }
-        }
-    }
-
-    // 2. Click on the desktop cat -> meow + purr + hop!
+    // Click on the desktop cat -> meow + purr + hop!
     if (!_isPrimaryScreen || !settings.showCat) return;
     CGFloat dx = pt.x - _cat.x;
     CGFloat dy = pt.y - (_cat.y - 18.0);
@@ -429,8 +395,6 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     [_plows removeAllObjects];
     [_patricks removeAllObjects];
     [_treats removeAllObjects];
-    [_windowIcicles removeAllObjects];
-    [_fallingShards removeAllObjects];
     [self resetSnowballGame];
     _tornado.active = NO;
     _explosionProgress = 0.0;
@@ -1072,10 +1036,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         [self stepGarland:g dt:clampedDt mouseLocal:mouseLocal hasMouse:hasMouse];
     }
 
-    // 8. Update window icicles & falling ice shards
-    [self stepIciclesWithDt:clampedDt tracked:tracked trackedMap:trackedMap settings:settings];
-
-    // 9. Update corner frost warm-cursor melt
+    // 8. Update corner frost warm-cursor melt
     if (settings.showCornerFrost) {
         CGFloat corners[4][2] = {
             { 0.0, 0.0 },
@@ -1202,104 +1163,6 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         CGFloat acc = -30.0 * b.swayAngle - 4.0 * b.swayVel;
         b.swayVel += acc * dt;
         b.swayAngle += b.swayVel * dt;
-    }
-}
-
-- (void)stepIciclesWithDt:(CGFloat)dt
-                  tracked:(NSArray<TrackedWindow *> *)tracked
-               trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap
-                 settings:(SnowSettings *)settings {
-    if (!settings.showIcicles) {
-        [_windowIcicles removeAllObjects];
-    } else {
-        // Remove icicles for disappeared windows (drop them as shards!)
-        NSArray<NSNumber *> *keys = [_windowIcicles allKeys];
-        for (NSNumber *k in keys) {
-            if (!trackedMap[k]) {
-                WindowIcicles *ic = _windowIcicles[k];
-                [self dropIcicles:ic velocity:CGVectorMake(0, 0)];
-                [_windowIcicles removeObjectForKey:k];
-            }
-        }
-
-        for (TrackedWindow *tw in tracked) {
-            if (tw.isDock) continue;
-            NSNumber *k = @(tw.windowID);
-            WindowIcicles *ic = _windowIcicles[k];
-            CGFloat bottomY = CGRectGetMaxY(tw.rect);
-            if (bottomY >= _bounds.height - 10.0) {
-                [_windowIcicles removeObjectForKey:k];
-                continue;
-            }
-            if (!ic) {
-                ic = [[WindowIcicles alloc] init];
-                ic.windowID = tw.windowID;
-                ic.originX = tw.rect.origin.x;
-                ic.bottomY = bottomY;
-                ic.width = tw.rect.size.width;
-                ic.offsets = [NSMutableArray array];
-                ic.lengths = [NSMutableArray array];
-                ic.maxLengths = [NSMutableArray array];
-                NSInteger count = MAX(5, MIN(22, (NSInteger)(tw.rect.size.width / 48.0)));
-                for (NSInteger j = 0; j < count; j++) {
-                    CGFloat frac = ((CGFloat)j + wsRandRange(0.25, 0.75)) / (CGFloat)count;
-                    [ic.offsets addObject:@(16.0 + frac * (tw.rect.size.width - 32.0))];
-                    [ic.lengths addObject:@(0.0)];
-                    [ic.maxLengths addObject:@(wsRandRange(10.0, 26.0))];
-                }
-                _windowIcicles[k] = ic;
-            } else {
-                ic.originX = tw.rect.origin.x;
-                ic.bottomY = bottomY;
-                ic.width = tw.rect.size.width;
-            }
-
-            // Grow slowly when snow is active
-            if (settings.isEnabled) {
-                for (NSUInteger j = 0; j < ic.lengths.count; j++) {
-                    CGFloat len = ic.lengths[j].doubleValue;
-                    CGFloat maxL = ic.maxLengths[j].doubleValue;
-                    if (len < maxL) {
-                        ic.lengths[j] = @(MIN(maxL, len + dt * 0.45));
-                    }
-                }
-            }
-
-            // Snap off when shaken!
-            if (tw.shakeImpulse > 0.28) {
-                [self dropIcicles:ic velocity:tw.velocity];
-            }
-        }
-    }
-
-    // Step falling shards
-    for (NSInteger i = (NSInteger)_fallingShards.count - 1; i >= 0; i--) {
-        FallingShard *sh = _fallingShards[(NSUInteger)i];
-        sh.vy += 580.0 * dt;
-        sh.x += sh.vx * dt;
-        sh.y += sh.vy * dt;
-        sh.angle += sh.spin * dt;
-        if (sh.y > _bounds.height + 30.0) {
-            [_fallingShards removeObjectAtIndex:(NSUInteger)i];
-        }
-    }
-}
-
-- (void)dropIcicles:(WindowIcicles *)ic velocity:(CGVector)vel {
-    for (NSUInteger j = 0; j < ic.lengths.count; j++) {
-        CGFloat len = ic.lengths[j].doubleValue;
-        if (len > 4.0) {
-            FallingShard *sh = [[FallingShard alloc] init];
-            sh.x = ic.originX + ic.offsets[j].doubleValue;
-            sh.y = ic.bottomY + len * 0.5;
-            sh.vx = vel.dx * 0.2 + wsRandRange(-45.0, 45.0);
-            sh.vy = vel.dy * 0.1 + wsRandRange(10.0, 60.0);
-            sh.length = len;
-            sh.angle = 0.0;
-            sh.spin = wsRandRange(-6.0, 6.0);
-            [_fallingShards addObject:sh];
-        }
-        ic.lengths[j] = @(0.0);
     }
 }
 

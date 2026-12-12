@@ -173,26 +173,6 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 @property (nonatomic, assign) BOOL landed;
 @end
 
-@interface WindowIcicles : NSObject
-@property (nonatomic, assign) NSInteger windowID;
-@property (nonatomic, assign) CGFloat originX;
-@property (nonatomic, assign) CGFloat bottomY;
-@property (nonatomic, assign) CGFloat width;
-@property (nonatomic, strong) NSMutableArray<NSNumber *> *offsets; // relative X
-@property (nonatomic, strong) NSMutableArray<NSNumber *> *lengths; // current length
-@property (nonatomic, strong) NSMutableArray<NSNumber *> *maxLengths;
-@end
-
-@interface FallingShard : NSObject
-@property (nonatomic, assign) CGFloat x;
-@property (nonatomic, assign) CGFloat y;
-@property (nonatomic, assign) CGFloat vx;
-@property (nonatomic, assign) CGFloat vy;
-@property (nonatomic, assign) CGFloat length;
-@property (nonatomic, assign) CGFloat angle;
-@property (nonatomic, assign) CGFloat spin;
-@end
-
 @interface WinterScene : NSObject
 
 @property (nonatomic, assign) CGSize bounds;
@@ -221,8 +201,6 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 @property (nonatomic, assign) CGFloat explosionProgress; // >0 .. 1.0 active shockwave
 @property (nonatomic, assign) CGPoint lastMouseLocal;
 @property (nonatomic, assign) BOOL hasLastMouse;
-@property (nonatomic, strong, readonly) NSMutableDictionary<NSNumber *, WindowIcicles *> *windowIcicles;
-@property (nonatomic, strong, readonly) NSMutableArray<FallingShard *> *fallingShards;
 @property (nonatomic, assign) CGFloat menuBarHeight;
 @property (nonatomic, assign) CGFloat frostMeltTL;
 @property (nonatomic, assign) CGFloat frostMeltTR;
