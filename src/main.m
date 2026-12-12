@@ -405,7 +405,6 @@
 
     if (event.type == NSEventTypeLeftMouseUp) {
         for (ScreenOverlay *ov in _overlays) {
-            [ov.scene endPassiveGarlandPull];
             [ov.scene endCatCarryWithPhysics:ov.physics settings:s];
         }
         return;
@@ -418,15 +417,11 @@
         BOOL inside = CGRectContainsPoint(CGRectMake(0, 0, ov.screen.frame.size.width, ov.screen.frame.size.height), localPt);
         if (event.type == NSEventTypeLeftMouseDown) {
             if (inside) {
-                if (![ov.scene tryBeginCatGrabAt:localPt settings:s]) {
-                    [ov.scene tryBeginPassiveGarlandPullAt:localPt settings:s];
-                }
+                [ov.scene tryBeginCatGrabAt:localPt settings:s];
             }
         } else if (event.type == NSEventTypeLeftMouseDragged) {
             if ([ov.scene isHoldingOrGrabbingCat]) {
                 [ov.scene updateCatCarryTo:localPt];
-            } else if (ov.scene.grabbedGarland) {
-                [ov.scene updatePassiveGarlandPullTo:localPt settings:s];
             }
         }
     }
