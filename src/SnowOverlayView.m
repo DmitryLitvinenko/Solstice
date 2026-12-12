@@ -1520,8 +1520,8 @@
         CGContextFillEllipseInRect(ctx, CGRectMake(hx + 0.5, hy + 1.4, 2.6, 2.0));
 
         // Crisp white whiskers on BOTH cheeks while sleeping!
-        CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.96);
-        CGContextSetLineWidth(ctx, 1.2);
+        CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.92);
+        CGContextSetLineWidth(ctx, 0.65);
         CGContextSetLineCap(ctx, kCGLineCapRound);
         CGContextMoveToPoint(ctx, hx + 4.8, hy + 1.4); CGContextAddLineToPoint(ctx, hx + 12.2, hy - 0.1);
         CGContextMoveToPoint(ctx, hx + 5.0, hy + 2.5); CGContextAddLineToPoint(ctx, hx + 12.6, hy + 2.5);
@@ -1938,8 +1938,8 @@
     CGContextFillEllipseInRect(ctx, CGRectMake(headX + 0.4, headY + 0.8, 2.8, 2.2));
 
     // Crisp white cat whiskers on BOTH cheeks (3 per side)
-    CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.96);
-    CGContextSetLineWidth(ctx, 1.25);
+    CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.92);
+    CGContextSetLineWidth(ctx, 0.65);
     CGContextSetLineCap(ctx, kCGLineCapRound);
     // Front (right) cheek whiskers
     CGContextMoveToPoint(ctx, headX + 5.2, headY + 1.0);

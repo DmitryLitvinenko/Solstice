@@ -496,8 +496,8 @@ typedef struct {
     CGContextSetRGBFillColor(ctx, 0.84, 0.54, 0.58, 1.0);
     CGContextFillEllipseInRect(ctx, CGRectMake(hx + 0.2, hy + 0.7, 2.6, 2.0));
 
-    CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.96);
-    CGContextSetLineWidth(ctx, 1.2);
+    CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.92);
+    CGContextSetLineWidth(ctx, 0.7);
     CGContextSetLineCap(ctx, kCGLineCapRound);
     // Front whiskers
     CGContextMoveToPoint(ctx, hx + 4.8, hy + 0.9); CGContextAddLineToPoint(ctx, hx + 12.5, hy - 0.6);
