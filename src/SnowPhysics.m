@@ -738,16 +738,25 @@ static const NSInteger kMaxClumps = 900;
 
     // 1. Maintain target ambient snowflake count (scaled smoothly by screen area without overloading 5K displays)
     CGFloat areaScale = MAX(0.85, MIN(1.85, (_bounds.width * _bounds.height) / (1512.0 * 982.0)));
-    NSInteger targetFlakes = settings.isEnabled ? (NSInteger)round(settings.intensity * areaScale) : 0;
+    NSInteger targetFlakes = (settings.isEnabled && settings.intensity > 0.5) ? (NSInteger)round(settings.intensity * areaScale) : 0;
     NSInteger currentAmbient = _flakeCount - _clumpCount;
 
-    if (currentAmbient < targetFlakes) {
+    if (targetFlakes == 0 && currentAmbient > 0) {
+        // Instant clean removal when Snow is turned off -> Metal GPU sleeps at 0% immediately!
+        NSInteger idx = _flakeCount - 1;
+        while (idx >= 0) {
+            if (!_flakes[idx].isClump) {
+                [self removeFlakeAtIndex:idx];
+            }
+            idx--;
+        }
+    } else if (currentAmbient < targetFlakes) {
         NSInteger toSpawn = MIN(26, targetFlakes - currentAmbient);
         for (NSInteger k = 0; k < toSpawn; k++) {
             [self appendFlake:[self spawnAmbientFlakeRandomY:(currentAmbient < 40) settings:settings]];
         }
     } else if (currentAmbient > targetFlakes + 15) {
-        NSInteger toRemove = MIN(8, currentAmbient - targetFlakes);
+        NSInteger toRemove = MIN(12, currentAmbient - targetFlakes);
         NSInteger idx = _flakeCount - 1;
         while (idx >= 0 && toRemove > 0) {
             if (!_flakes[idx].isClump) {
@@ -961,7 +970,7 @@ static const NSInteger kMaxClumps = 900;
         }
 
         if (landed || f.y > _bounds.height + 20.0 || f.x < -60.0 || f.x > _bounds.width + 60.0) {
-            if (f.isClump || !settings.isEnabled) {
+            if (f.isClump || !settings.isEnabled || targetFlakes == 0) {
                 [self removeFlakeAtIndex:i];
             } else {
                 _flakes[i] = [self spawnAmbientFlakeRandomY:NO settings:settings];

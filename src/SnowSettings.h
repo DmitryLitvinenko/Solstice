@@ -4,7 +4,9 @@ typedef NS_ENUM(NSInteger, GarlandPattern) {
     GarlandPatternTwinkle = 0,
     GarlandPatternWave = 1,
     GarlandPatternChase = 2,
-    GarlandPatternWarmGlow = 3
+    GarlandPatternPulse = 3,
+    GarlandPatternSparkle = 4,
+    GarlandPatternSteady = 5
 };
 
 typedef NS_ENUM(NSInteger, GarlandPreset) {
@@ -19,7 +21,11 @@ typedef NS_ENUM(NSInteger, GarlandPalette) {
     GarlandPaletteClassic = 0,
     GarlandPaletteWarmGold = 1,
     GarlandPaletteIceBlue = 2,
-    GarlandPaletteCandy = 3
+    GarlandPaletteCandy = 3,
+    GarlandPaletteAurora = 4,
+    GarlandPaletteSunset = 5,
+    GarlandPaletteNeon = 6,
+    GarlandPaletteCustom = 7
 };
 
 typedef NS_ENUM(NSInteger, CatCoat) {
@@ -67,7 +73,13 @@ typedef NS_ENUM(NSInteger, AudioMode) {
 @property (nonatomic, assign) GarlandPreset garlandPreset;
 @property (nonatomic, assign) GarlandPattern garlandPattern;
 @property (nonatomic, assign) GarlandPalette garlandPalette;
-@property (nonatomic, assign) double garlandSag;         // 0.5 .. 2.2
+@property (nonatomic, assign) double garlandSag;         // 0.3 .. 2.5
+@property (nonatomic, assign) double garlandSpeed;       // 0.2 .. 3.0
+@property (nonatomic, assign) double garlandBrightness;  // 0.3 .. 1.5
+@property (nonatomic, assign) double garlandBulbSize;    // 0.7 .. 1.5
+@property (nonatomic, assign) double garlandCustomR;     // 0.0 .. 1.0
+@property (nonatomic, assign) double garlandCustomG;     // 0.0 .. 1.0
+@property (nonatomic, assign) double garlandCustomB;     // 0.0 .. 1.0
 
 // Cat
 @property (nonatomic, assign) BOOL showCat;
@@ -82,7 +94,7 @@ typedef NS_ENUM(NSInteger, AudioMode) {
 @property (nonatomic, assign) double audioVolume;        // 0.0 .. 1.0
 
 + (instancetype)shared;
-- (void)applyPreset:(NSInteger)presetIndex; // 0 = Only Snow, 1 = Focus, 2 = Christmas, 3 = Blizzard
+- (void)applyPreset:(NSInteger)presetIndex; // 0 = Only Snow, 1 = No Snow, 2 = Focus, 3 = Christmas, 4 = Blizzard
 - (void)save;
 
 @end

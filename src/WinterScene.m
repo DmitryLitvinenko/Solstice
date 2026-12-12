@@ -36,11 +36,18 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 @end
 
 @implementation GarlandString
+- (CGPoint)controlPoint {
+    return CGPointMake(
+        (_startPoint.x + _endPoint.x) * 0.5 + _pullX * 2.0,
+        (_startPoint.y + _endPoint.y) * 0.5 + _sag * 2.0
+    );
+}
 - (CGPoint)pointAtU:(CGFloat)u {
-    CGFloat x = _startPoint.x + (_endPoint.x - _startPoint.x) * u;
-    CGFloat linY = _startPoint.y + (_endPoint.y - _startPoint.y) * u;
-    CGFloat drop = _sag * 4.0 * u * (1.0 - u);
-    return CGPointMake(x, linY + drop);
+    CGPoint ctrl = [self controlPoint];
+    CGFloat inv = 1.0 - u;
+    CGFloat x = inv * inv * _startPoint.x + 2.0 * inv * u * ctrl.x + u * u * _endPoint.x;
+    CGFloat y = inv * inv * _startPoint.y + 2.0 * inv * u * ctrl.y + u * u * _endPoint.y;
+    return CGPointMake(x, y);
 }
 @end
 
@@ -59,7 +66,18 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 @implementation WinterScene {
     CGFloat _catPetTimer;
     CGFloat _catPurrCooldown;
+    __weak GarlandString *_grabbedGarland;
+    CGFloat _grabbedU;
+    BOOL _grabIsPassive;
+    CGPoint _grabInitialWinOrigin;
+    CGFloat _grabLastSag;
+    CGPoint _grabbedHandlePoint;
+    BOOL _hasActiveGarlandMotion;
 }
+
+- (GarlandString *)grabbedGarland { return _grabbedGarland; }
+- (CGPoint)grabbedHandlePoint { return _grabbedHandlePoint; }
+- (BOOL)hasActiveGarlandMotion { return _hasActiveGarlandMotion; }
 
 - (instancetype)initWithBounds:(CGSize)bounds isPrimary:(BOOL)isPrimary {
     self = [super init];
@@ -400,9 +418,142 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     _explosionProgress = 0.0;
 }
 
-#pragma mark - Interactive Garland Hanging
+#pragma mark - Interactive Garland Hanging & Pull-Down Stretching
+
+- (GarlandString *)findGarlandNearPoint:(CGPoint)pt
+                                maxDist:(CGFloat)maxDist
+                               settings:(SnowSettings *)settings
+                                   outU:(CGFloat *)outU {
+    NSMutableArray<GarlandString *> *candidates = [NSMutableArray array];
+    BOOL showTop = (settings.garlandPreset == GarlandPresetTopBar ||
+                    settings.garlandPreset == GarlandPresetTopAndWindows ||
+                    settings.garlandPreset == GarlandPresetFrame);
+    if (showTop && _menuBarGarland) [candidates addObject:_menuBarGarland];
+    if (settings.garlandPreset == GarlandPresetFrame) {
+        [candidates addObjectsFromArray:_frameGarlands];
+    }
+    [candidates addObjectsFromArray:_customGarlands];
+    [candidates addObjectsFromArray:_windowGarlands.allValues];
+
+    GarlandString *best = nil;
+    CGFloat bestDist = maxDist;
+    CGFloat bestU = 0.5;
+
+    for (GarlandString *g in candidates) {
+        for (int step = 1; step <= 24; step++) {
+            CGFloat u = (CGFloat)step / 25.0;
+            CGPoint p = [g pointAtU:u];
+            // Include bulb hanging ~8px below the wire
+            CGFloat d = MIN(hypot(pt.x - p.x, pt.y - p.y), hypot(pt.x - p.x, pt.y - (p.y + 8.0)));
+            if (d < bestDist) {
+                bestDist = d;
+                best = g;
+                bestU = u;
+            }
+        }
+    }
+    if (outU) *outU = bestU;
+    return best;
+}
+
+- (void)applyPullToGarland:(GarlandString *)g atPoint:(CGPoint)pt settings:(SnowSettings *)settings {
+    if (!g) return;
+    CGFloat u = MAX(0.18, MIN(0.82, _grabbedU));
+    CGFloat denom = MAX(0.35, 4.0 * u * (1.0 - u));
+    CGFloat linX = g.startPoint.x + (g.endPoint.x - g.startPoint.x) * u;
+    CGFloat linY = g.startPoint.y + (g.endPoint.y - g.startPoint.y) * u;
+    CGFloat sagMult = (CGFloat)settings.garlandSag;
+    CGFloat baseS = g.baseSag * sagMult;
+
+    CGFloat desiredSag = (pt.y - linY) / denom;
+    // Clamp stretch cleanly between subtle curve (4px) and dramatic pull-down (up to 65% screen height)
+    CGFloat maxStretchSag = MAX(220.0, _bounds.height * 0.65);
+    desiredSag = MAX(4.0, MIN(maxStretchSag, desiredSag));
+
+    CGFloat deltaSag = desiredSag - _grabLastSag;
+    _grabLastSag = desiredSag;
+
+    g.userStretch = desiredSag - baseS;
+    g.sag = desiredSag;
+    g.springOffset = 0.0;
+    g.springVel = MAX(-260.0, MIN(260.0, deltaSag * 18.0));
+
+    CGFloat dx = (pt.x - linX) / denom;
+    g.pullX = MAX(-150.0, MIN(150.0, dx * 0.65));
+    g.pullVelX = 0.0;
+
+    // Excite nearby bulbs slightly as the cord stretches
+    for (GarlandBulb *b in g.bulbs) {
+        CGFloat distU = fabs(b.u - u);
+        if (distU < 0.25) {
+            b.swayVel = MAX(-8.0, MIN(8.0, b.swayVel + (deltaSag > 0 ? 0.14 : -0.14) * (1.0 - distU * 4.0)));
+        }
+    }
+    _grabbedHandlePoint = [g pointAtU:u];
+    _hasActiveGarlandMotion = YES;
+}
+
+- (void)releaseGrabbedGarland {
+    GarlandString *g = _grabbedGarland;
+    if (!g) return;
+    g.isBeingPulled = NO;
+    g.springVel += (g.springVel >= 0 ? 42.0 : -42.0);
+    _grabbedGarland = nil;
+    _grabIsPassive = NO;
+}
+
+- (BOOL)tryBeginPassiveGarlandPullAt:(CGPoint)pt settings:(SnowSettings *)settings {
+    if (!settings.isEnabled) return NO;
+    CGFloat hitU = 0.5;
+    GarlandString *hit = [self findGarlandNearPoint:pt maxDist:24.0 settings:settings outU:&hitU];
+    if (!hit) return NO;
+    _grabbedGarland = hit;
+    _grabbedU = hitU;
+    _grabIsPassive = YES;
+    _grabInitialWinOrigin = hit.startPoint;
+    _grabLastSag = hit.sag;
+    hit.isBeingPulled = YES;
+    _grabbedHandlePoint = [hit pointAtU:hitU];
+    _hasActiveGarlandMotion = YES;
+    return YES;
+}
+
+- (void)updatePassiveGarlandPullTo:(CGPoint)pt settings:(SnowSettings *)settings {
+    GarlandString *g = _grabbedGarland;
+    if (!g || !_grabIsPassive) return;
+    // If this is a window-attached garland and the user is actually dragging the window itself, abort stretch!
+    if (g.windowID != 0) {
+        if (hypot(g.startPoint.x - _grabInitialWinOrigin.x, g.startPoint.y - _grabInitialWinOrigin.y) > 4.0) {
+            g.isBeingPulled = NO;
+            _grabbedGarland = nil;
+            _grabIsPassive = NO;
+            return;
+        }
+    }
+    [self applyPullToGarland:g atPoint:pt settings:settings];
+}
+
+- (void)endPassiveGarlandPull {
+    if (_grabIsPassive) {
+        [self releaseGrabbedGarland];
+    }
+}
 
 - (void)beginGarlandAt:(CGPoint)pt {
+    SnowSettings *settings = [SnowSettings shared];
+    CGFloat hitU = 0.5;
+    GarlandString *hit = [self findGarlandNearPoint:pt maxDist:32.0 settings:settings outU:&hitU];
+    if (hit) {
+        _grabbedGarland = hit;
+        _grabbedU = hitU;
+        _grabIsPassive = NO;
+        _grabLastSag = hit.sag;
+        hit.isBeingPulled = YES;
+        _grabbedHandlePoint = [hit pointAtU:hitU];
+        _hasActiveGarlandMotion = YES;
+        return;
+    }
+
     GarlandString *g = [[GarlandString alloc] init];
     g.windowID = 0;
     g.isMenuBar = NO;
@@ -414,6 +565,10 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 }
 
 - (void)updateGarlandPreviewTo:(CGPoint)pt {
+    if (_grabbedGarland) {
+        [self applyPullToGarland:_grabbedGarland atPoint:pt settings:[SnowSettings shared]];
+        return;
+    }
     if (!_previewGarland) return;
     _previewGarland.endPoint = pt;
     CGFloat dist = hypot(pt.x - _previewGarland.startPoint.x, pt.y - _previewGarland.startPoint.y);
@@ -434,6 +589,10 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 }
 
 - (void)finishGarlandAt:(CGPoint)pt physics:(SnowPhysics *)physics {
+    if (_grabbedGarland) {
+        [self releaseGrabbedGarland];
+        return;
+    }
     if (!_previewGarland) return;
     [self updateGarlandPreviewTo:pt];
     CGFloat dist = hypot(pt.x - _previewGarland.startPoint.x, pt.y - _previewGarland.startPoint.y);
@@ -459,12 +618,35 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 }
 
 - (void)cancelGarlandPreview {
+    [self releaseGrabbedGarland];
     _previewGarland = nil;
 }
 
 - (void)clearCustomGarlands {
+    [self releaseGrabbedGarland];
     [_customGarlands removeAllObjects];
     _previewGarland = nil;
+    if (_menuBarGarland) {
+        _menuBarGarland.userStretch = 0.0;
+        _menuBarGarland.springOffset = 0.0;
+        _menuBarGarland.springVel = 0.0;
+        _menuBarGarland.pullX = 0.0;
+        _menuBarGarland.pullVelX = 0.0;
+    }
+    for (GarlandString *wg in _windowGarlands.allValues) {
+        wg.userStretch = 0.0;
+        wg.springOffset = 0.0;
+        wg.springVel = 0.0;
+        wg.pullX = 0.0;
+        wg.pullVelX = 0.0;
+    }
+    for (GarlandString *fg in _frameGarlands) {
+        fg.userStretch = 0.0;
+        fg.springOffset = 0.0;
+        fg.springVel = 0.0;
+        fg.pullX = 0.0;
+        fg.pullVelX = 0.0;
+    }
 }
 
 #pragma mark - Snowplows
@@ -966,15 +1148,21 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     BOOL showWinGarlands = (settings.garlandPreset == GarlandPresetAllWindows ||
                             settings.garlandPreset == GarlandPresetTopAndWindows);
 
+    _hasActiveGarlandMotion = (_grabbedGarland != nil);
     if (showTop && _menuBarGarland) {
         _menuBarGarland.startPoint = CGPointMake(8.0, _menuBarHeight);
         _menuBarGarland.endPoint = CGPointMake(_bounds.width - 8.0, _menuBarHeight);
-        _menuBarGarland.sag = _menuBarGarland.baseSag * sagMult;
+        if (!_menuBarGarland.isBeingPulled) {
+            _menuBarGarland.sag = MAX(4.0, _menuBarGarland.baseSag * sagMult + _menuBarGarland.userStretch + _menuBarGarland.springOffset);
+        }
         [self stepGarland:_menuBarGarland dt:clampedDt mouseLocal:mouseLocal hasMouse:hasMouse];
     }
 
     if (settings.garlandPreset == GarlandPresetFrame) {
         for (GarlandString *fg in _frameGarlands) {
+            if (!fg.isBeingPulled) {
+                fg.sag = fg.baseSag + fg.userStretch + fg.springOffset;
+            }
             [self stepGarland:fg dt:clampedDt mouseLocal:mouseLocal hasMouse:hasMouse];
         }
     }
@@ -1007,7 +1195,9 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
             wg.startPoint = sPt;
             wg.endPoint = ePt;
             wg.baseSag = MIN(42.0, MAX(12.0, wSpan * 0.065));
-            wg.sag = wg.baseSag * sagMult;
+            if (!wg.isBeingPulled) {
+                wg.sag = MAX(4.0, wg.baseSag * sagMult + wg.userStretch + wg.springOffset);
+            }
             if ((NSInteger)wg.bulbs.count != targetBulbs) {
                 [wg.bulbs removeAllObjects];
                 for (NSInteger bIdx = 0; bIdx < targetBulbs; bIdx++) {
@@ -1032,7 +1222,9 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
             g.startPoint = CGPointMake(d.originX + g.startOffset.x, d.baseY + g.startOffset.y);
             g.endPoint = CGPointMake(d.originX + g.endOffset.x, d.baseY + g.endOffset.y);
         }
-        g.sag = MIN(125.0, g.baseSag * sagMult);
+        if (!g.isBeingPulled) {
+            g.sag = MAX(4.0, g.baseSag * sagMult + g.userStretch + g.springOffset);
+        }
         [self stepGarland:g dt:clampedDt mouseLocal:mouseLocal hasMouse:hasMouse];
     }
 
@@ -1149,6 +1341,27 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
                  dt:(CGFloat)dt
          mouseLocal:(CGPoint)mouseLocal
            hasMouse:(BOOL)hasMouse {
+    if (!g.isBeingPulled) {
+        if (fabs(g.springOffset) > 0.15 || fabs(g.springVel) > 0.15) {
+            CGFloat acc = -75.0 * g.springOffset - 8.5 * g.springVel;
+            g.springVel += acc * dt;
+            g.springOffset += g.springVel * dt;
+            _hasActiveGarlandMotion = YES;
+        } else {
+            g.springOffset = 0.0;
+            g.springVel = 0.0;
+        }
+        if (fabs(g.pullX) > 0.15 || fabs(g.pullVelX) > 0.15) {
+            CGFloat accX = -80.0 * g.pullX - 9.0 * g.pullVelX;
+            g.pullVelX += accX * dt;
+            g.pullX += g.pullVelX * dt;
+            _hasActiveGarlandMotion = YES;
+        } else {
+            g.pullX = 0.0;
+            g.pullVelX = 0.0;
+        }
+    }
+
     for (GarlandBulb *b in g.bulbs) {
         CGPoint pt = [g pointAtU:b.u];
         if (hasMouse) {
@@ -1157,12 +1370,18 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
             if (dx * dx + dy * dy < 38.0 * 38.0) {
                 CGFloat push = (dx >= 0 ? -1.0 : 1.0) * 14.0 * dt;
                 b.swayVel = MAX(-9.0, MIN(9.0, b.swayVel + push));
+                _hasActiveGarlandMotion = YES;
             }
         }
-        // Damped pendulum spring
-        CGFloat acc = -30.0 * b.swayAngle - 4.0 * b.swayVel;
-        b.swayVel += acc * dt;
-        b.swayAngle += b.swayVel * dt;
+        if (fabs(b.swayAngle) > 0.005 || fabs(b.swayVel) > 0.005) {
+            CGFloat acc = -30.0 * b.swayAngle - 4.0 * b.swayVel;
+            b.swayVel += acc * dt;
+            b.swayAngle += b.swayVel * dt;
+            if (fabs(b.swayAngle) > 0.03) _hasActiveGarlandMotion = YES;
+        } else {
+            b.swayAngle = 0.0;
+            b.swayVel = 0.0;
+        }
     }
 }
 
