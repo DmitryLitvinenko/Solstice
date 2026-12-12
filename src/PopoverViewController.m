@@ -50,6 +50,7 @@
     // Cat tab
     NSButton *_catEnableCheck;
     NSSegmentedControl *_catCoatControl;
+    NSSegmentedControl *_catHatControl;
     NSSegmentedControl *_catScarfControl;
     NSSegmentedControl *_catBehaviorControl;
     NSButton *_laserToggleBtn;
@@ -352,13 +353,13 @@ static const CGFloat kContentWidth = 296.0;
 
 - (NSView *)buildCatTab {
     NSStackView *s = [self makeTabStack];
-    s.spacing = 8;
+    s.spacing = 6.5;
 
     _catEnableCheck = [NSButton checkboxWithTitle:@"🐱 Show Desktop Cat" target:self action:@selector(catSettingsChanged:)];
     [s addArrangedSubview:_catEnableCheck];
 
-    [s addArrangedSubview:[self makeSectionLabel:@"Coat Color"]];
-    _catCoatControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Ginger", @"Tuxedo", @"Snow", @"Gray"]
+    [s addArrangedSubview:[self makeSectionLabel:@"Coat & Accessories"]];
+    _catCoatControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Bengal", @"Ginger", @"Tuxedo", @"Snow", @"Gray"]
                                                         trackingMode:NSSegmentSwitchTrackingSelectOne
                                                               target:self
                                                               action:@selector(catSettingsChanged:)];
@@ -367,8 +368,16 @@ static const CGFloat kContentWidth = 296.0;
     [s addArrangedSubview:_catCoatControl];
     [_catCoatControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
 
-    [s addArrangedSubview:[self makeSectionLabel:@"Scarf & Behavior"]];
-    _catScarfControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Red", @"Blue", @"Green", @"None"]
+    _catHatControl = [NSSegmentedControl segmentedControlWithLabels:@[@"No Hat", @"🎅 Santa", @"🧶 Beanie"]
+                                                       trackingMode:NSSegmentSwitchTrackingSelectOne
+                                                             target:self
+                                                             action:@selector(catSettingsChanged:)];
+    _catHatControl.controlSize = NSControlSizeSmall;
+    _catHatControl.segmentDistribution = NSSegmentDistributionFillEqually;
+    [s addArrangedSubview:_catHatControl];
+    [_catHatControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    _catScarfControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Red Scarf", @"Blue", @"Green", @"No Scarf"]
                                                          trackingMode:NSSegmentSwitchTrackingSelectOne
                                                                target:self
                                                                action:@selector(catSettingsChanged:)];
@@ -377,6 +386,7 @@ static const CGFloat kContentWidth = 296.0;
     [s addArrangedSubview:_catScarfControl];
     [_catScarfControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
 
+    [s addArrangedSubview:[self makeSectionLabel:@"Behavior & Play"]];
     _catBehaviorControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Auto", @"Follow", @"Bottom", @"Sleep"]
                                                             trackingMode:NSSegmentSwitchTrackingSelectOne
                                                                   target:self
@@ -392,8 +402,8 @@ static const CGFloat kContentWidth = 296.0;
     treatBtn.bezelStyle = NSBezelStyleRounded;
     [s addArrangedSubview:[self makePairRow:_laserToggleBtn right:treatBtn]];
 
-    NSTextField *tip = [NSTextField wrappingLabelWithString:@"Pet or click the cat (when sound is on) to hear it purr & meow!"];
-    tip.font = [NSFont systemFontOfSize:11];
+    NSTextField *tip = [NSTextField wrappingLabelWithString:@"Stroke with cursor to pet, or grab & drag the cat onto any window!"];
+    tip.font = [NSFont systemFontOfSize:10.5];
     tip.textColor = [NSColor secondaryLabelColor];
     [s addArrangedSubview:tip];
     [tip.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
@@ -568,7 +578,8 @@ static const CGFloat kContentWidth = 296.0;
 
     _catEnableCheck.state = s.showCat ? NSControlStateValueOn : NSControlStateValueOff;
     _mainCatCheck.state = s.showCat ? NSControlStateValueOn : NSControlStateValueOff;
-    _catCoatControl.selectedSegment = (NSInteger)s.catCoat;
+    _catCoatControl.selectedSegment = MAX(0, MIN(4, (NSInteger)s.catCoat));
+    _catHatControl.selectedSegment = MAX(0, MIN(2, (NSInteger)s.catHat));
     _catScarfControl.selectedSegment = (NSInteger)s.catScarf;
     _catBehaviorControl.selectedSegment = (NSInteger)s.catBehavior;
     _laserToggleBtn.title = s.catLaserActive ? @"🔴 Laser: ON" : @"🔴 Laser: Off";
@@ -640,6 +651,7 @@ static const CGFloat kContentWidth = 296.0;
     SnowSettings *s = [SnowSettings shared];
     s.showCat = (_catEnableCheck.state == NSControlStateValueOn);
     s.catCoat = (CatCoat)_catCoatControl.selectedSegment;
+    s.catHat = (CatHat)_catHatControl.selectedSegment;
     s.catScarf = (CatScarf)_catScarfControl.selectedSegment;
     s.catBehavior = (CatBehavior)_catBehaviorControl.selectedSegment;
     [s save];

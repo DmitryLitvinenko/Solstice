@@ -29,10 +29,17 @@ typedef NS_ENUM(NSInteger, GarlandPalette) {
 };
 
 typedef NS_ENUM(NSInteger, CatCoat) {
-    CatCoatGinger = 0,
-    CatCoatTuxedo = 1,
-    CatCoatSnow = 2,
-    CatCoatGray = 3
+    CatCoatBengal = 0,
+    CatCoatGinger = 1,
+    CatCoatTuxedo = 2,
+    CatCoatSnow = 3,
+    CatCoatGray = 4
+};
+
+typedef NS_ENUM(NSInteger, CatHat) {
+    CatHatNone = 0,
+    CatHatSanta = 1,
+    CatHatBeanie = 2
 };
 
 typedef NS_ENUM(NSInteger, CatScarf) {
@@ -85,6 +92,7 @@ typedef NS_ENUM(NSInteger, AudioMode) {
 // Cat
 @property (nonatomic, assign) BOOL showCat;
 @property (nonatomic, assign) CatCoat catCoat;
+@property (nonatomic, assign) CatHat catHat;
 @property (nonatomic, assign) CatScarf catScarf;
 @property (nonatomic, assign) CatBehavior catBehavior;
 @property (nonatomic, assign) BOOL catLaserActive;       // runtime play toggle

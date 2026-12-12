@@ -39,7 +39,8 @@
         _garlandCustomB = [d objectForKey:@"snow_garlandCustomB"] ? [d doubleForKey:@"snow_garlandCustomB"] : 0.34;
 
         _showCat = [d objectForKey:@"snow_showCat"] ? [d boolForKey:@"snow_showCat"] : YES;
-        _catCoat = [d objectForKey:@"snow_catCoat"] ? (CatCoat)[d integerForKey:@"snow_catCoat"] : CatCoatGinger;
+        _catCoat = [d objectForKey:@"snow_catCoat"] ? (CatCoat)[d integerForKey:@"snow_catCoat"] : CatCoatBengal;
+        _catHat = [d objectForKey:@"snow_catHat"] ? (CatHat)[d integerForKey:@"snow_catHat"] : CatHatNone;
         _catScarf = [d objectForKey:@"snow_catScarf"] ? (CatScarf)[d integerForKey:@"snow_catScarf"] : CatScarfRed;
         _catBehavior = [d objectForKey:@"snow_catBehavior"] ? (CatBehavior)[d integerForKey:@"snow_catBehavior"] : CatBehaviorAuto;
         _catLaserActive = NO;
@@ -180,6 +181,7 @@
     [d setDouble:self.garlandCustomB forKey:@"snow_garlandCustomB"];
     [d setBool:self.showCat forKey:@"snow_showCat"];
     [d setInteger:self.catCoat forKey:@"snow_catCoat"];
+    [d setInteger:self.catHat forKey:@"snow_catHat"];
     [d setInteger:self.catScarf forKey:@"snow_catScarf"];
     [d setInteger:self.catBehavior forKey:@"snow_catBehavior"];
     [d setBool:self.showSquidward forKey:@"snow_showSquidward"];
