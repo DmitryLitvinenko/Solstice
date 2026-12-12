@@ -736,9 +736,25 @@ static const NSInteger kMaxClumps = 900;
                  settings:(SnowSettings *)settings {
     CGFloat clampedDt = MIN(0.05, MAX(0.001, dt));
 
+    if (!settings.showSnow) {
+        // Keep window geometry/spans tracked for garlands & desktop cat, just clear any snow off them!
+        BOOL hadSnow = (_flakeCount > 0 || [_bottomDrift maxCurrentHeight] > 0.1);
+        if (!hadSnow) {
+            for (SnowDrift *d in _windowDrifts.allValues) {
+                if ([d maxCurrentHeight] > 0.1) { hadSnow = YES; break; }
+            }
+        }
+        if (hadSnow) {
+            [self clearAllSnow];
+            _flakeCount = 0;
+            _clumpCount = 0;
+        }
+        return;
+    }
+
     // 1. Maintain target ambient snowflake count (scaled smoothly by screen area without overloading 5K displays)
     CGFloat areaScale = MAX(0.85, MIN(1.85, (_bounds.width * _bounds.height) / (1512.0 * 982.0)));
-    NSInteger targetFlakes = (settings.isEnabled && settings.intensity > 0.5) ? (NSInteger)round(settings.intensity * areaScale) : 0;
+    NSInteger targetFlakes = (settings.isEnabled && settings.showSnow && settings.intensity > 0.5) ? (NSInteger)round(settings.intensity * areaScale) : 0;
     NSInteger currentAmbient = _flakeCount - _clumpCount;
 
     if (targetFlakes == 0 && currentAmbient > 0) {

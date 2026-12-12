@@ -344,7 +344,7 @@
 - (void)refreshOverlayOrder {
     SnowSettings *s = [SnowSettings shared];
     for (ScreenOverlay *ov in _overlays) {
-        if (s.intensity <= 0.5 && !s.accumulateOnWindows && !s.accumulateOnBottom) {
+        if (!s.showSnow || (s.intensity <= 0.5 && !s.accumulateOnWindows && !s.accumulateOnBottom)) {
             [ov.physics clearAllSnow];
         }
         [ov.window setFrame:ov.screen.frame display:YES];
@@ -398,16 +398,7 @@
 
 - (void)resetAllDefaults {
     SnowSettings *s = [SnowSettings shared];
-    [s applyPreset:0]; // Pure Only Snow — clean start!
-    s.garlandSag = 1.25;
-    s.garlandSpeed = 1.0;
-    s.garlandBrightness = 1.0;
-    s.garlandBulbSize = 1.0;
-    s.catLaserActive = NO;
-    s.showSquidward = NO;
-    s.catBehavior = CatBehaviorAuto;
-    s.audioMode = AudioModeOff;
-    [s save];
+    [s resetToCleanSnow];
     [[WinterAudioEngine shared] applySettings:s];
 
     for (ScreenOverlay *ov in _overlays) {
