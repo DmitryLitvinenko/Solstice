@@ -2,6 +2,8 @@
 #import <stdlib.h>
 #import <math.h>
 
+static const NSInteger kIgnoreUpperWindowsID = -7777;
+
 static inline CGFloat randUnit(void) {
     return (CGFloat)arc4random() / (CGFloat)UINT32_MAX;
 }
@@ -544,6 +546,30 @@ static const NSInteger kMaxClumps = 900;
     _urgentStaticDirty = YES;
 }
 
+- (void)shakeUpperWindowsToBottom {
+    __weak typeof(self) weakSelf = self;
+    void (^addFallingClump)(SnowFlake) = ^(SnowFlake c) {
+        c.ignoreWindowID = kIgnoreUpperWindowsID;
+        c.ignoreTimer = 4.0;
+        // Fall cleanly downward to Dock & screen bottom with matching snow volume
+        c.vy = MAX(55.0, fabs(c.vy) + randRange(25.0, 75.0));
+        [weakSelf appendFlake:c];
+    };
+
+    BOOL anyShaken = NO;
+    for (NSNumber *idNum in _windowDrifts) {
+        if (idNum.integerValue == kDockWindowID) continue; // Dock is plowed directly by the bottom snowplow!
+        SnowDrift *drift = _windowDrifts[idNum];
+        if (!drift || [drift maxCurrentHeight] < 0.8) continue;
+        [drift shedFraction:1.0 velocity:CGVectorMake(randRange(-28, 28), 45) windowID:kIgnoreUpperWindowsID onClump:addFallingClump];
+        anyShaken = YES;
+    }
+    if (anyShaken) {
+        _driftVersion++;
+        _urgentStaticDirty = YES;
+    }
+}
+
 - (void)clearAllSnow {
     for (SnowDrift *drift in _windowDrifts.allValues) {
         [drift clear];
@@ -905,6 +931,11 @@ static const NSInteger kMaxClumps = 900;
             f.angle += f.spin * clampedDt;
             CGFloat sway = sin(f.phase) * f.swayAmp;
             f.vx += (windForce + sway - f.vx) * MIN(1.0, clampedDt * 3.0);
+            // Smoothly restore downward fall speed if lifted upward by tornado or cursor wake!
+            CGFloat targetVy = 32.0 + f.radius * 14.0;
+            if (f.vy < targetVy * 0.65 || f.vy > targetVy * 2.2) {
+                f.vy += (targetVy - f.vy) * MIN(1.0, clampedDt * 2.4);
+            }
             f.x += f.vx * clampedDt;
             f.y += f.vy * stormSpeedMult * clampedDt;
         }
@@ -931,6 +962,7 @@ static const NSInteger kMaxClumps = 900;
             for (NSInteger w = 0; w < cachedCount; w++) {
                 NSInteger winID = cachedWinIDs[w];
                 if (f.ignoreWindowID == winID) continue;
+                if (f.ignoreWindowID == kIgnoreUpperWindowsID && winID != kDockWindowID) continue;
                 if (f.x >= cachedMinX[w] && f.x <= cachedMaxX[w]) {
                     CGFloat baseY = cachedBaseY[w];
                     if (prevY > baseY + 4.0 || f.y > baseY + 22.0) continue;
@@ -985,7 +1017,7 @@ static const NSInteger kMaxClumps = 900;
             }
         }
 
-        if (landed || f.y > _bounds.height + 20.0 || f.x < -60.0 || f.x > _bounds.width + 60.0) {
+        if (landed || f.y > _bounds.height + 20.0 || f.y < -80.0 || f.x < -60.0 || f.x > _bounds.width + 60.0) {
             if (f.isClump || !settings.isEnabled || targetFlakes == 0) {
                 [self removeFlakeAtIndex:i];
             } else {

@@ -7,7 +7,8 @@ typedef NS_ENUM(NSInteger, OverlayInteractionMode) {
     OverlayModeNone = 0,
     OverlayModeSculptSnowman = 1,
     OverlayModeSnowballFight = 2,
-    OverlayModeHangGarland = 3
+    OverlayModeHangGarland = 3,
+    OverlayModeCatchFish = 4
 };
 
 @interface SnowOverlayView : NSView

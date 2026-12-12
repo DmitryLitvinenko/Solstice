@@ -12,12 +12,120 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 }
 
 @implementation SnowCat
+
+- (void)applyEnvironmentalForce:(SceneEnvironmentalForce)force
+                             dt:(CGFloat)dt
+                         bounds:(CGSize)bounds
+                     trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap
+                        onBurst:(void (^)(CGPoint, NSInteger, NSInteger))burstBlock
+                        onPopup:(void (^)(NSString *, CGPoint))popupBlock {
+    if (self.state == CatStateCarried) return;
+
+    if (force.kind == SceneForceTornado) {
+        if (!self.caughtInTornado && fabs(self.x - force.origin.x) >= force.radius * 1.15) return;
+        if (!self.caughtInTornado) {
+            self.caughtInTornado = YES;
+            self.windowID = 0;
+            self.bubbleText = @"Wheee! 🌪️";
+            self.bubbleTimer = 2.4;
+            if (burstBlock) burstBlock(CGPointMake(self.x, self.y - 4.0), 10, 0);
+        }
+        CGFloat swirlX = force.origin.x + cos(force.spinPhase * 1.15) * 44.0;
+        CGFloat swirlY = MAX(115.0, bounds.height * 0.42 + sin(force.spinPhase * 0.68) * 95.0);
+        self.x += (swirlX - self.x) * MIN(1.0, dt * 8.5);
+        self.x = MAX(36.0, MIN(bounds.width - 36.0, self.x));
+        self.y += (swirlY - self.y) * MIN(1.0, dt * 4.8);
+        self.dir = (sin(force.spinPhase * 1.15) >= 0.0) ? 1.0 : -1.0;
+        self.state = CatStatePouncing;
+        self.vy = 0.0;
+        self.walkPhase += dt * 16.0;
+        if (self.bubbleTimer <= 0.2) {
+            self.bubbleText = @"Wheee! 🌪️";
+            self.bubbleTimer = 1.6;
+        }
+    } else if (force.kind == SceneForceSleighGust) {
+        if (self.windowID == force.windowID &&
+            self.state != CatStatePouncing &&
+            self.state != CatStateJumpingToLedge &&
+            fabs(self.x - force.origin.x) < force.radius) {
+            self.windowID = 0; // Blown off the Dock down to the bottom of the screen!
+            self.dir = force.dir;
+            self.state = CatStatePouncing;
+            self.vy = -125.0;
+            self.stateTimer = 1.4;
+            self.bubbleText = @"Whoa! 💨🎅";
+            self.bubbleTimer = 2.0;
+            if (burstBlock) burstBlock(CGPointMake(self.x, self.y - 4.0), 10, force.windowID);
+        }
+    } else if (force.kind == SceneForcePlowApproach) {
+        if (self.state == CatStatePouncing || self.state == CatStateJumpingToLedge) return;
+        BOOL sameLedge = (force.windowID == self.windowID) || (fabs(force.origin.y - self.y) < 30.0);
+        if (!sameLedge) return;
+        CGFloat ahead = (self.x - force.origin.x) * force.dir;
+        if (ahead > -22.0 && ahead < force.radius) {
+            self.dir = -force.dir;
+            self.state = CatStatePouncing;
+            self.vy = -275.0;
+            self.stateTimer = 1.25;
+            self.bubbleText = @"Hop! 🚜";
+            self.bubbleTimer = 1.4;
+            if (burstBlock) burstBlock(CGPointMake(self.x, self.y - 3.0), 7, self.windowID);
+        }
+    }
+}
+
+- (void)releaseFromTornadoWithBounds:(CGSize)bounds
+                          trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap {
+    if (!self.caughtInTornado) return;
+    self.caughtInTornado = NO;
+    TrackedWindow *dockWin = trackedMap[@(kDockWindowID)];
+    if (dockWin && self.x >= dockWin.rect.origin.x + 12.0 && self.x <= CGRectGetMaxX(dockWin.rect) - 12.0) {
+        self.windowID = kDockWindowID;
+        self.offsetX = self.x - dockWin.rect.origin.x;
+    } else {
+        self.windowID = 0;
+    }
+    self.state = CatStatePouncing;
+    self.vy = -35.0;
+    self.stateTimer = 2.2;
+}
+
 @end
 
 @implementation SnowPlow
 @end
 
+@implementation SnowHelicopter
+@end
+
 @implementation Snowman
+
+- (void)applyEnvironmentalForce:(SceneEnvironmentalForce)force
+                             dt:(CGFloat)dt
+                         bounds:(CGSize)bounds
+                     trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap
+                        onBurst:(void (^)(CGPoint, NSInteger, NSInteger))burstBlock
+                        onPopup:(void (^)(NSString *, CGPoint))popupBlock {
+    if (self.destroyedByForce) return;
+    if (force.kind == SceneForceTornado) {
+        if (fabs(self.x - force.origin.x) < force.radius * 0.95) {
+            self.destroyedByForce = YES;
+            if (burstBlock) burstBlock(CGPointMake(self.x, self.baseY - 26.0), 28, self.windowID);
+            if (popupBlock) popupBlock(@"⛄️🌪️", CGPointMake(self.x, self.baseY - 56.0));
+        }
+    } else if (force.kind == SceneForceSleighGust) {
+        if (self.windowID == force.windowID && fabs(self.x - force.origin.x) < force.radius) {
+            self.bounce = 1.0;
+            self.hatKnockedOff = YES;
+        }
+    }
+}
+
+- (void)releaseFromTornadoWithBounds:(CGSize)bounds
+                          trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap {
+    self.caughtInTornado = NO;
+}
+
 @end
 
 @implementation RollingSnowball
@@ -52,15 +160,119 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 @end
 
 @implementation CatTreat
+
+- (void)applyEnvironmentalForce:(SceneEnvironmentalForce)force
+                             dt:(CGFloat)dt
+                         bounds:(CGSize)bounds
+                     trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap
+                        onBurst:(void (^)(CGPoint, NSInteger, NSInteger))burstBlock
+                        onPopup:(void (^)(NSString *, CGPoint))popupBlock {
+    if (force.kind == SceneForceTornado) {
+        if (!self.caughtInTornado && fabs(self.x - force.origin.x) >= force.radius * 1.15) return;
+        self.caughtInTornado = YES;
+        self.windowID = 0;
+        self.landed = NO;
+        CGFloat swirlX = force.origin.x + cos(force.spinPhase * 1.45 + 1.2) * 34.0;
+        CGFloat swirlY = MAX(100.0, bounds.height * 0.36 + sin(force.spinPhase * 0.85 + 0.8) * 85.0);
+        self.x += (swirlX - self.x) * MIN(1.0, dt * 9.0);
+        self.y += (swirlY - self.y) * MIN(1.0, dt * 5.0);
+        self.vy = 0.0;
+    } else if (force.kind == SceneForceSleighGust) {
+        if (self.windowID == force.windowID && fabs(self.x - force.origin.x) < force.radius) {
+            self.windowID = 0;
+            self.landed = NO;
+            self.vy = -90.0;
+        }
+    }
+}
+
+- (void)releaseFromTornadoWithBounds:(CGSize)bounds
+                          trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap {
+    if (!self.caughtInTornado) return;
+    self.caughtInTornado = NO;
+    self.landed = NO;
+    self.vy = -20.0;
+}
+
+@end
+
+@implementation FishArcadeItem
 @end
 
 @implementation SnowTornado
 @end
 
 @implementation PatrickDive
+
+- (void)applyEnvironmentalForce:(SceneEnvironmentalForce)force
+                             dt:(CGFloat)dt
+                         bounds:(CGSize)bounds
+                     trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap
+                        onBurst:(void (^)(CGPoint, NSInteger, NSInteger))burstBlock
+                        onPopup:(void (^)(NSString *, CGPoint))popupBlock {
+    if (force.kind == SceneForceTornado) {
+        if (!self.caughtInTornado && fabs(self.x - force.origin.x) >= force.radius * 1.15) return;
+        if (!self.caughtInTornado) {
+            self.caughtInTornado = YES;
+            self.state = PatrickStateFalling;
+            self.windowID = 0;
+            if (burstBlock) burstBlock(CGPointMake(self.x, self.y - 6.0), 12, 0);
+            if (popupBlock) popupBlock(@"⭐️ Waaaah!!", CGPointMake(self.x, self.y - 42.0));
+        }
+        CGFloat swirlX = force.origin.x + cos(force.spinPhase * 1.25 + 2.4) * 52.0;
+        CGFloat swirlY = MAX(105.0, bounds.height * 0.35 + sin(force.spinPhase * 0.72 + 1.5) * 90.0);
+        self.x += (swirlX - self.x) * MIN(1.0, dt * 8.0);
+        self.y += (swirlY - self.y) * MIN(1.0, dt * 4.5);
+        self.spin += dt * 11.0;
+        self.vy = 0.0;
+    }
+}
+
+- (void)releaseFromTornadoWithBounds:(CGSize)bounds
+                          trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap {
+    if (!self.caughtInTornado) return;
+    self.caughtInTornado = NO;
+    self.state = PatrickStateFalling;
+    self.targetY = bounds.height;
+    self.vy = 40.0;
+}
+
 @end
 
 @implementation GrumpySquidward
+
+- (void)applyEnvironmentalForce:(SceneEnvironmentalForce)force
+                             dt:(CGFloat)dt
+                         bounds:(CGSize)bounds
+                     trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap
+                        onBurst:(void (^)(CGPoint, NSInteger, NSInteger))burstBlock
+                        onPopup:(void (^)(NSString *, CGPoint))popupBlock {
+    if (force.kind == SceneForceTornado) {
+        if (!self.caughtInTornado && fabs(self.x - force.origin.x) >= force.radius * 1.15) return;
+        if (!self.caughtInTornado) {
+            self.caughtInTornado = YES;
+            self.angryTimer = 5.0;
+            if (popupBlock) popupBlock(@"🐙 NOOO! 🌪️", CGPointMake(self.x, self.y - 66.0));
+        }
+        CGFloat swirlX = force.origin.x + cos(force.spinPhase * 1.05 + 3.6) * 48.0;
+        CGFloat swirlY = MAX(125.0, bounds.height * 0.45 + sin(force.spinPhase * 0.62 + 2.1) * 85.0);
+        self.x += (swirlX - self.x) * MIN(1.0, dt * 7.5);
+        self.x = MAX(45.0, MIN(bounds.width - 45.0, self.x));
+        self.y += (swirlY - self.y) * MIN(1.0, dt * 4.5);
+        self.dir = (sin(force.spinPhase * 1.05 + 3.6) >= 0.0) ? 1.0 : -1.0;
+    } else if (force.kind == SceneForceSleighGust) {
+        if (fabs(self.x - force.origin.x) < force.radius && self.angryTimer <= 0.1) {
+            self.angryTimer = 3.0;
+            if (popupBlock) popupBlock(@"🐙 Bah! 🎅", CGPointMake(self.x, self.y - 66.0));
+        }
+    }
+}
+
+- (void)releaseFromTornadoWithBounds:(CGSize)bounds
+                          trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap {
+    self.caughtInTornado = NO;
+}
+
 @end
 
 @implementation WinterScene {
@@ -77,6 +289,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     CGFloat _grabLastSag;
     CGPoint _grabbedHandlePoint;
     BOOL _hasActiveGarlandMotion;
+    CGFloat _fishSpawnTimer;
 }
 
 - (GarlandString *)grabbedGarland { return _grabbedGarland; }
@@ -107,6 +320,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         _cat.ambientMoodTimer = 6.5;
 
         _plows = [NSMutableArray array];
+        _helicopters = [NSMutableArray array];
         _snowmen = [NSMutableArray array];
         _rollingBall = [[RollingSnowball alloc] init];
         _thrownBalls = [NSMutableArray array];
@@ -116,6 +330,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         _windowGarlands = [NSMutableDictionary dictionary];
         _frameGarlands = [NSMutableArray array];
         _treats = [NSMutableArray array];
+        _fishItems = [NSMutableArray array];
         _patricks = [NSMutableArray array];
         _squidward = [[GrumpySquidward alloc] init];
         _squidward.x = MAX(120.0, bounds.width * 0.65);
@@ -496,10 +711,13 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     [self clearSnowmenWithPhysics:physics burst:NO];
     [self clearCustomGarlands];
     [_plows removeAllObjects];
+    [_helicopters removeAllObjects];
     [_patricks removeAllObjects];
     [_treats removeAllObjects];
     [self resetSnowballGame];
     _tornado.active = NO;
+    _cat.caughtInTornado = NO;
+    _squidward.caughtInTornado = NO;
     _explosionProgress = 0.0;
 }
 
@@ -737,56 +955,39 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 #pragma mark - Snowplows
 
 - (void)launchPlowsWithPhysics:(SnowPhysics *)physics {
-    NSInteger launched = 0;
+    // 1. Shake snow off all upper app windows so it cascades down to the Dock & screen bottom with matching volume!
+    [physics shakeUpperWindowsToBottom];
 
-    for (NSNumber *idNum in physics.orderedWindowIDs) {
-        SnowDrift *drift = physics.windowDrifts[idNum];
-        if (!drift || [drift maxCurrentHeight] < 1.2) continue;
-        if ([self hasPlowOnWindowID:idNum.integerValue]) continue;
-
-        SnowPlow *p = [[SnowPlow alloc] init];
-        p.windowID = idNum.integerValue;
-        p.dir = (arc4random() & 1) ? 1.0 : -1.0;
-        p.minX = drift.originX;
-        p.maxX = drift.originX + drift.width;
-        p.offsetX = (p.dir > 0) ? -28.0 : (drift.width + 28.0);
-        p.x = drift.originX + p.offsetX;
-        p.baseY = drift.baseY;
-        p.speed = 130.0;
-        p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([drift maxCurrentHeight] - 12.0) / 80.0));
-        [_plows addObject:p];
-        launched++;
+    // 2. Fly a winter rescue helicopter in from off-screen to blow snow off the Dock with rotor downwash!
+    SnowDrift *dockDrift = physics.windowDrifts[@(kDockWindowID)];
+    if (dockDrift && _helicopters.count == 0) {
+        SnowHelicopter *h = [[SnowHelicopter alloc] init];
+        h.dir = 1.0;
+        h.x = -165.0;
+        h.cruiseY = MAX(65.0, dockDrift.baseY - 195.0);
+        h.hoverY = MAX(55.0, dockDrift.baseY - 76.0);
+        h.y = h.cruiseY;
+        h.dockMinX = dockDrift.originX;
+        h.dockMaxX = dockDrift.originX + dockDrift.width;
+        h.speed = 165.0;
+        h.rotorPhase = 0.0;
+        h.bobPhase = 0.0;
+        h.beaconPhase = 0.0;
+        h.downwashStrength = 0.0;
+        [_helicopters addObject:h];
     }
 
-    if (launched == 0 && physics.orderedWindowIDs.count > 0) {
-        NSNumber *firstID = physics.orderedWindowIDs.firstObject;
-        SnowDrift *drift = physics.windowDrifts[firstID];
-        if (drift && ![self hasPlowOnWindowID:firstID.integerValue]) {
-            SnowPlow *p = [[SnowPlow alloc] init];
-            p.windowID = firstID.integerValue;
-            p.dir = 1.0;
-            p.minX = drift.originX;
-            p.maxX = drift.originX + drift.width;
-            p.offsetX = -28.0;
-            p.x = drift.originX + p.offsetX;
-            p.baseY = drift.baseY;
-            p.speed = 135.0;
-            p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([drift maxCurrentHeight] - 12.0) / 80.0));
-            [_plows addObject:p];
-            launched++;
-        }
-    }
-
-    if (([physics.bottomDrift maxCurrentHeight] >= 1.2 || (launched == 0 && _isPrimaryScreen)) && ![self hasPlowOnWindowID:0]) {
+    // 3. Launch the snowplow cleanly from off-screen along the bottom of the screen!
+    if (![self hasPlowOnWindowID:0]) {
         SnowPlow *p = [[SnowPlow alloc] init];
         p.windowID = 0;
         p.dir = 1.0;
         p.minX = 0.0;
         p.maxX = _bounds.width;
-        p.offsetX = -32.0;
-        p.x = -32.0;
+        p.offsetX = -45.0;
+        p.x = -45.0;
         p.baseY = _bounds.height;
-        p.speed = 155.0;
+        p.speed = 148.0;
         p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([physics.bottomDrift maxCurrentHeight] - 12.0) / 80.0));
         [_plows addObject:p];
     }
@@ -939,6 +1140,36 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     [_thrownBalls addObject:tb];
 }
 
+- (void)catReactWithBubble:(NSString *)text happy:(BOOL)happy {
+    if (!_isPrimaryScreen) return;
+    _cat.bubbleText = text;
+    _cat.bubbleTimer = 2.6;
+    if (happy) {
+        _cat.happyTimer = 2.8;
+        [self addPopup:@"❤️" at:CGPointMake(_cat.x + wsRandRange(-10, 10), _cat.y - 56.0)];
+    }
+}
+
+- (void)startCatchFishGame {
+    if (!_isPrimaryScreen) return;
+    _fishGameActive = YES;
+    _fishGameFinished = NO;
+    _fishGameTimeLeft = 30.0;
+    _fishGameScore = 0;
+    _fishGameCombo = 0;
+    _fishSpawnTimer = 0.25;
+    [_fishItems removeAllObjects];
+    _cat.state = CatStateWalking;
+    _cat.bubbleText = @"Catch 🐟!";
+    _cat.bubbleTimer = 1.8;
+}
+
+- (void)stopCatchFishGame {
+    _fishGameActive = NO;
+    _fishGameFinished = NO;
+    [_fishItems removeAllObjects];
+}
+
 - (void)resetSnowballGame {
     _snowballScore = 0;
     _snowballHits = 0;
@@ -1056,6 +1287,13 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         }
     }
 
+    if (scored) {
+        NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+        if (_snowballScore > [d integerForKey:@"solstice_snowball_best_score"]) {
+            [d setInteger:_snowballScore forKey:@"solstice_snowball_best_score"];
+        }
+    }
+
     // 5. Add a little snow if hitting near a window edge
     for (NSNumber *idNum in physics.orderedWindowIDs) {
         SnowDrift *drift = physics.windowDrifts[idNum];
@@ -1106,6 +1344,9 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     if (_isPrimaryScreen && settings.showCat) {
         [self stepTreatsWithDt:clampedDt physics:physics trackedMap:trackedMap];
         [self stepCatWithDt:clampedDt physics:physics trackedMap:trackedMap mouseLocal:mouseLocal hasMouse:hasMouse settings:settings];
+        if (_fishGameActive) {
+            [self stepFishArcadeWithDt:clampedDt mouseLocal:mouseLocal hasMouse:hasMouse physics:physics trackedMap:trackedMap];
+        }
     }
 
     // 2. Update snowplows
@@ -1166,9 +1407,48 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         }
     }
 
+    // 2.5. Update winter rescue helicopters sweeping over the Dock!
+    SnowDrift *dockDrift = physics.windowDrifts[@(kDockWindowID)];
+    for (NSInteger i = (NSInteger)_helicopters.count - 1; i >= 0; i--) {
+        SnowHelicopter *h = _helicopters[(NSUInteger)i];
+        h.rotorPhase += clampedDt * 42.0;
+        h.bobPhase += clampedDt * 4.5;
+        h.beaconPhase += clampedDt * 10.0;
+
+        if (dockDrift) {
+            h.dockMinX = dockDrift.originX;
+            h.dockMaxX = dockDrift.originX + dockDrift.width;
+            h.hoverY = MAX(55.0, dockDrift.baseY - 76.0);
+        }
+
+        BOOL overDockZone = (h.x >= h.dockMinX - 85.0 && h.x <= h.dockMaxX + 85.0);
+        CGFloat targetSpd = overDockZone ? 145.0 : 215.0;
+        h.speed += (targetSpd - h.speed) * MIN(1.0, clampedDt * 4.0);
+        h.x += h.dir * h.speed * clampedDt;
+
+        CGFloat goalY = overDockZone ? (h.hoverY + sin(h.bobPhase) * 3.5) : h.cruiseY;
+        h.y += (goalY - h.y) * MIN(1.0, clampedDt * 4.2);
+
+        CGFloat targetWash = (h.x >= h.dockMinX - 24.0 && h.x <= h.dockMaxX + 24.0) ? 1.0 : 0.0;
+        h.downwashStrength += (targetWash - h.downwashStrength) * MIN(1.0, clampedDt * 6.0);
+
+        if (dockDrift && h.downwashStrength > 0.30) {
+            [physics plowDrift:dockDrift atX:h.x width:72.0 direction:h.dir windowID:kDockWindowID];
+        }
+
+        if ((h.dir > 0 && h.x > _bounds.width + 190.0) || (h.dir < 0 && h.x < -190.0)) {
+            [_helicopters removeObjectAtIndex:(NSUInteger)i];
+        }
+    }
+
     // 3. Update snowmen
     for (NSInteger i = (NSInteger)_snowmen.count - 1; i >= 0; i--) {
         Snowman *sm = _snowmen[(NSUInteger)i];
+        if (sm.destroyedByForce) {
+            if (_activeSculptSnowman == sm) _activeSculptSnowman = nil;
+            [_snowmen removeObjectAtIndex:(NSUInteger)i];
+            continue;
+        }
         if (sm.bounce > 0.0) {
             sm.bounce = MAX(0.0, sm.bounce - clampedDt * 3.5);
         }
@@ -1352,6 +1632,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     // 11. Labs Experimental: Patrick dives & Grumpy Squidward
     for (NSInteger i = (NSInteger)_patricks.count - 1; i >= 0; i--) {
         PatrickDive *p = _patricks[(NSUInteger)i];
+        if (p.caughtInTornado) continue;
         SnowDrift *targetDrift = (p.windowID == 0) ? physics.bottomDrift : physics.windowDrifts[@(p.windowID)];
         if (p.windowID != 0 && !targetDrift) {
             p.windowID = 0;
@@ -1393,31 +1674,124 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     if (_isPrimaryScreen && settings.showSquidward) {
         GrumpySquidward *sq = _squidward;
         if (sq.angryTimer > 0.0) sq.angryTimer = MAX(0.0, sq.angryTimer - clampedDt);
-        sq.stateTimer -= clampedDt;
-        sq.grumbleCooldown -= clampedDt;
+        if (!sq.caughtInTornado) {
+            sq.stateTimer -= clampedDt;
+            sq.grumbleCooldown -= clampedDt;
 
-        SnowDrift *dockDrift = physics.windowDrifts[@(kDockWindowID)];
-        CGFloat groundY = _bounds.height;
-        if (dockDrift && sq.x >= dockDrift.originX - 8.0 && sq.x <= dockDrift.originX + dockDrift.width + 8.0) {
-            groundY = dockDrift.baseY;
-        }
-        sq.y += (groundY - sq.y) * MIN(1.0, clampedDt * 12.0);
+            SnowDrift *dockDrift = physics.windowDrifts[@(kDockWindowID)];
+            CGFloat groundY = _bounds.height;
+            if (dockDrift && sq.x >= dockDrift.originX - 8.0 && sq.x <= dockDrift.originX + dockDrift.width + 8.0) {
+                groundY = dockDrift.baseY;
+            }
+            sq.y += (groundY - sq.y) * MIN(1.0, clampedDt * 12.0);
 
-        if (!sq.isStopped) {
-            CGFloat spd = (sq.angryTimer > 0.0) ? 34.0 : 20.0;
-            sq.x += sq.dir * spd * clampedDt;
-            sq.walkPhase += clampedDt * (sq.angryTimer > 0.0 ? 9.0 : 5.5);
-            if (sq.x < 60.0) { sq.x = 60.0; sq.dir = 1.0; }
-            else if (sq.x > _bounds.width - 60.0) { sq.x = _bounds.width - 60.0; sq.dir = -1.0; }
+            if (!sq.isStopped) {
+                CGFloat spd = (sq.angryTimer > 0.0) ? 34.0 : 20.0;
+                sq.x += sq.dir * spd * clampedDt;
+                sq.walkPhase += clampedDt * (sq.angryTimer > 0.0 ? 9.0 : 5.5);
+                if (sq.x < 60.0) { sq.x = 60.0; sq.dir = 1.0; }
+                else if (sq.x > _bounds.width - 60.0) { sq.x = _bounds.width - 60.0; sq.dir = -1.0; }
+            }
+            if (sq.stateTimer <= 0.0) {
+                sq.isStopped = !sq.isStopped;
+                sq.stateTimer = sq.isStopped ? wsRandRange(2.5, 5.0) : wsRandRange(4.0, 8.0);
+            }
+            if (sq.grumbleCooldown <= 0.0) {
+                NSArray<NSString *> *grumbles = @[@"Ugh...", @"Too cold!", @"I hate snow.", @"Quiet!", @"Hmph."];
+                [self addPopup:grumbles[arc4random_uniform((uint32_t)grumbles.count)] at:CGPointMake(sq.x, sq.y - 62.0)];
+                sq.grumbleCooldown = wsRandRange(7.5, 14.0);
+            }
         }
-        if (sq.stateTimer <= 0.0) {
-            sq.isStopped = !sq.isStopped;
-            sq.stateTimer = sq.isStopped ? wsRandRange(2.5, 5.0) : wsRandRange(4.0, 8.0);
+    }
+
+    // Unified Environmental Force Dispatch: Tornado, Santa's Sleigh gusts & Snowplows
+    // automatically affect ALL conforming <SceneInteractiveEntity> objects!
+    [self dispatchEnvironmentalForcesWithDt:clampedDt physics:physics trackedMap:trackedMap settings:settings];
+}
+
+- (NSArray<id<SceneInteractiveEntity>> *)activeInteractiveEntitiesWithSettings:(SnowSettings *)settings {
+    NSMutableArray<id<SceneInteractiveEntity>> *entities = [NSMutableArray array];
+    if (_isPrimaryScreen && settings.showCat) {
+        [entities addObject:_cat];
+        [entities addObjectsFromArray:_treats];
+    }
+    [entities addObjectsFromArray:_snowmen];
+    [entities addObjectsFromArray:_patricks];
+    if (_isPrimaryScreen && settings.showSquidward) {
+        [entities addObject:_squidward];
+    }
+    return entities;
+}
+
+- (void)dispatchEnvironmentalForcesWithDt:(CGFloat)dt
+                                  physics:(SnowPhysics *)physics
+                               trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap
+                                 settings:(SnowSettings *)settings {
+    NSArray<id<SceneInteractiveEntity>> *entities = [self activeInteractiveEntitiesWithSettings:settings];
+    if (entities.count == 0) return;
+
+    __weak typeof(self) weakSelf = self;
+    void (^burstBlock)(CGPoint, NSInteger, NSInteger) = ^(CGPoint pos, NSInteger count, NSInteger winID) {
+        [weakSelf burstSnowAt:pos count:count physics:physics windowID:winID];
+    };
+    void (^popupBlock)(NSString *, CGPoint) = ^(NSString *text, CGPoint pos) {
+        [weakSelf addPopup:text at:pos];
+    };
+
+    // 1. Snow Tornado vortex force
+    BOOL tornadoSwirling = _tornado.active && (_tornado.age < _tornado.duration - 0.65);
+    if (tornadoSwirling) {
+        SceneEnvironmentalForce f = {
+            .kind = SceneForceTornado,
+            .origin = CGPointMake(_tornado.x, _bounds.height * 0.5),
+            .radius = _tornado.radius,
+            .dir = (_tornado.vx >= 0.0) ? 1.0 : -1.0,
+            .strength = 1.0,
+            .spinPhase = _tornado.spinPhase,
+            .windowID = 0
+        };
+        for (id<SceneInteractiveEntity> e in entities) {
+            [e applyEnvironmentalForce:f dt:dt bounds:_bounds trackedMap:trackedMap onBurst:burstBlock onPopup:popupBlock];
         }
-        if (sq.grumbleCooldown <= 0.0) {
-            NSArray<NSString *> *grumbles = @[@"Ugh...", @"Too cold!", @"I hate snow.", @"Quiet!", @"Hmph."];
-            [self addPopup:grumbles[arc4random_uniform((uint32_t)grumbles.count)] at:CGPointMake(sq.x, sq.y - 62.0)];
-            sq.grumbleCooldown = wsRandRange(7.5, 14.0);
+    } else {
+        for (id<SceneInteractiveEntity> e in entities) {
+            if (e.caughtInTornado) {
+                [e releaseFromTornadoWithBounds:_bounds trackedMap:trackedMap];
+            }
+        }
+    }
+
+    // 2. Santa's Sleigh wind-gust force over the Dock
+    for (SnowHelicopter *sleigh in _helicopters) {
+        if (sleigh.downwashStrength <= 0.30) continue;
+        SceneEnvironmentalForce f = {
+            .kind = SceneForceSleighGust,
+            .origin = CGPointMake(sleigh.x, sleigh.y),
+            .radius = 65.0,
+            .dir = sleigh.dir,
+            .strength = sleigh.downwashStrength,
+            .spinPhase = sleigh.rotorPhase,
+            .windowID = kDockWindowID
+        };
+        for (id<SceneInteractiveEntity> e in entities) {
+            [e applyEnvironmentalForce:f dt:dt bounds:_bounds trackedMap:trackedMap onBurst:burstBlock onPopup:popupBlock];
+        }
+    }
+
+    // 3. Approaching Snowplow force
+    for (SnowPlow *plow in _plows) {
+        if (plow.finished) continue;
+        SceneEnvironmentalForce f = {
+            .kind = SceneForcePlowApproach,
+            .origin = CGPointMake(plow.x, plow.baseY),
+            .radius = 84.0,
+            .dir = plow.dir,
+            .strength = 1.0,
+            .spinPhase = plow.wheelPhase,
+            .windowID = plow.windowID
+        };
+        for (id<SceneInteractiveEntity> e in entities) {
+            [e applyEnvironmentalForce:f dt:dt bounds:_bounds trackedMap:trackedMap onBurst:burstBlock onPopup:popupBlock];
         }
     }
 }
@@ -1472,11 +1846,114 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 
 #pragma mark - Cat AI (Bottom + Window Walking + Play Modes!)
 
+- (void)stepFishArcadeWithDt:(CGFloat)dt
+                  mouseLocal:(CGPoint)mouseLocal
+                    hasMouse:(BOOL)hasMouse
+                     physics:(SnowPhysics *)physics
+                  trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap {
+    if (_fishGameFinished) return;
+
+    _fishGameTimeLeft = MAX(0.0, _fishGameTimeLeft - dt);
+    if (_fishGameTimeLeft <= 0.0) {
+        _fishGameFinished = YES;
+        [_fishItems removeAllObjects];
+        NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+        if (_fishGameScore > [d integerForKey:@"solstice_fish_best_score"]) {
+            [d setInteger:_fishGameScore forKey:@"solstice_fish_best_score"];
+        }
+        _cat.happyTimer = 3.0;
+        _cat.bubbleText = [NSString stringWithFormat:@"Score %ld! 🐟", (long)_fishGameScore];
+        _cat.bubbleTimer = 3.2;
+        [[WinterAudioEngine shared] playCatPurr];
+        return;
+    }
+
+    // Responsive arcade cat control following cursor X!
+    SnowCat *c = _cat;
+    if (hasMouse && c.state != CatStateJumpingToLedge && c.state != CatStateCarried) {
+        CGFloat dx = mouseLocal.x - c.x;
+        if (fabs(dx) > 6.0) {
+            c.dir = (dx >= 0.0) ? 1.0 : -1.0;
+            CGFloat move = MAX(-520.0 * dt, MIN(520.0 * dt, dx * 12.0 * dt));
+            c.x = MAX(36.0, MIN(_bounds.width - 36.0, c.x + move));
+            c.state = CatStateWalking;
+            c.walkPhase += dt * 16.0;
+            TrackedWindow *dockWin = trackedMap[@(kDockWindowID)];
+            if (dockWin && c.x >= dockWin.rect.origin.x - 10.0 && c.x <= CGRectGetMaxX(dockWin.rect) + 10.0) {
+                c.windowID = kDockWindowID;
+                c.offsetX = c.x - dockWin.rect.origin.x;
+                c.y = dockWin.rect.origin.y;
+            } else {
+                c.windowID = 0;
+                c.y = _bounds.height;
+            }
+        }
+    }
+
+    // Spawn falling fish & snowball hazards
+    _fishSpawnTimer -= dt;
+    if (_fishSpawnTimer <= 0.0) {
+        _fishSpawnTimer = wsRandRange(0.32, 0.52);
+        FishArcadeItem *item = [[FishArcadeItem alloc] init];
+        item.x = wsRandRange(70.0, MAX(120.0, _bounds.width - 70.0));
+        item.y = 55.0;
+        CGFloat roll = wsRandUnit();
+        if (roll < 0.60) {
+            item.kind = 0; // Silver fish (+10)
+            item.vy = wsRandRange(210.0, 290.0);
+        } else if (roll < 0.76) {
+            item.kind = 1; // Golden fish (+25)
+            item.vy = wsRandRange(280.0, 360.0);
+        } else {
+            item.kind = 2; // Icy snowball hazard (-15)
+            item.vy = wsRandRange(250.0, 340.0);
+        }
+        item.wobblePhase = wsRandRange(0.0, 6.28);
+        [_fishItems addObject:item];
+    }
+
+    // Step items & check catches!
+    for (NSInteger i = (NSInteger)_fishItems.count - 1; i >= 0; i--) {
+        FishArcadeItem *it = _fishItems[(NSUInteger)i];
+        it.y += it.vy * dt;
+        it.wobblePhase += dt * 5.0;
+        it.x += sin(it.wobblePhase) * 28.0 * dt;
+
+        if (fabs(it.x - c.x) < 46.0 && fabs(it.y - (c.y - 26.0)) < 42.0) {
+            if (it.kind == 2) {
+                _fishGameCombo = 0;
+                _fishGameScore = MAX(0, _fishGameScore - 15);
+                c.state = CatStateShaking;
+                c.stateTimer = 0.35;
+                [self addPopup:@"-15 ❄️" at:CGPointMake(it.x, it.y - 14.0)];
+                [self burstSnowAt:CGPointMake(it.x, it.y) count:12 physics:physics windowID:c.windowID];
+            } else {
+                _fishGameCombo++;
+                NSInteger pts = (it.kind == 1 ? 25 : 10) + MIN(15, (_fishGameCombo - 1) * 2);
+                _fishGameScore += pts;
+                c.fishCarryTimer = 0.9;
+                c.happyTimer = 0.9;
+                NSString *tag = (it.kind == 1) ? [NSString stringWithFormat:@"+%ld ✨🐟", (long)pts]
+                                               : [NSString stringWithFormat:@"+%ld 🐟", (long)pts];
+                [self addPopup:tag at:CGPointMake(it.x, it.y - 16.0)];
+                if (it.kind == 1) [[WinterAudioEngine shared] playCatPurr];
+            }
+            [_fishItems removeObjectAtIndex:(NSUInteger)i];
+            continue;
+        }
+
+        if (it.y > _bounds.height + 24.0) {
+            [_fishItems removeObjectAtIndex:(NSUInteger)i];
+        }
+    }
+}
+
 - (void)stepTreatsWithDt:(CGFloat)dt
                  physics:(SnowPhysics *)physics
               trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap {
     for (NSInteger i = (NSInteger)_treats.count - 1; i >= 0; i--) {
         CatTreat *t = _treats[(NSUInteger)i];
+        if (t.caughtInTornado) continue;
         CGFloat floorY = _bounds.height - 6.0;
         if (t.windowID != 0) {
             TrackedWindow *tw = trackedMap[@(t.windowID)];
@@ -1693,6 +2170,8 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 
     CGFloat snowH = currentDrift ? [currentDrift heightAtScreenX:c.x] : 0.0;
     CGFloat surfaceY = groundY - MIN(16.0, snowH * 0.45);
+
+    if (c.caughtInTornado) return;
 
     // NEVER walk or sleep in front of the macOS Dock! Always check Dock BEFORE Sleep mode and even when Snow is OFF!
     if (c.windowID == 0) {

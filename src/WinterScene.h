@@ -4,6 +4,36 @@
 #import "WindowTracker.h"
 #import "SnowSettings.h"
 
+typedef NS_ENUM(NSInteger, SceneForceKind) {
+    SceneForceTornado = 0,
+    SceneForceSleighGust = 1,
+    SceneForcePlowApproach = 2
+};
+
+typedef struct {
+    SceneForceKind kind;
+    CGPoint origin;
+    CGFloat radius;
+    CGFloat dir;
+    CGFloat strength;
+    CGFloat spinPhase;
+    NSInteger windowID;
+} SceneEnvironmentalForce;
+
+/// Unified protocol for any desktop scene object (pets, snowmen, treats, seasonal characters)
+/// that reacts to environmental forces like Snow Tornadoes, Santa's Sleigh gusts, and Snowplows.
+@protocol SceneInteractiveEntity <NSObject>
+@property (nonatomic, assign) BOOL caughtInTornado;
+- (void)applyEnvironmentalForce:(SceneEnvironmentalForce)force
+                             dt:(CGFloat)dt
+                         bounds:(CGSize)bounds
+                     trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap
+                        onBurst:(void (^)(CGPoint pos, NSInteger count, NSInteger winID))burstBlock
+                        onPopup:(void (^)(NSString *text, CGPoint pos))popupBlock;
+- (void)releaseFromTornadoWithBounds:(CGSize)bounds
+                          trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap;
+@end
+
 typedef NS_ENUM(NSInteger, CatState) {
     CatStateWalking = 0,
     CatStateSitting = 1,
@@ -16,7 +46,8 @@ typedef NS_ENUM(NSInteger, CatState) {
     CatStateCarried = 8
 };
 
-@interface SnowCat : NSObject
+@interface SnowCat : NSObject <SceneInteractiveEntity>
+@property (nonatomic, assign) BOOL caughtInTornado;
 @property (nonatomic, assign) NSInteger windowID; // 0 = bottom of screen
 @property (nonatomic, assign) CGFloat offsetX;    // relative to window left when on a window
 @property (nonatomic, assign) CGFloat x;
@@ -72,7 +103,25 @@ typedef NS_ENUM(NSInteger, CatState) {
 @property (nonatomic, assign) BOOL finished;
 @end
 
-@interface Snowman : NSObject
+@interface SnowHelicopter : NSObject
+@property (nonatomic, assign) CGFloat x;
+@property (nonatomic, assign) CGFloat y;
+@property (nonatomic, assign) CGFloat hoverY;
+@property (nonatomic, assign) CGFloat cruiseY;
+@property (nonatomic, assign) CGFloat dockMinX;
+@property (nonatomic, assign) CGFloat dockMaxX;
+@property (nonatomic, assign) CGFloat dir;
+@property (nonatomic, assign) CGFloat speed;
+@property (nonatomic, assign) CGFloat rotorPhase;
+@property (nonatomic, assign) CGFloat bobPhase;
+@property (nonatomic, assign) CGFloat beaconPhase;
+@property (nonatomic, assign) CGFloat downwashStrength;
+@property (nonatomic, assign) BOOL finished;
+@end
+
+@interface Snowman : NSObject <SceneInteractiveEntity>
+@property (nonatomic, assign) BOOL caughtInTornado;
+@property (nonatomic, assign) BOOL destroyedByForce;
 @property (nonatomic, assign) NSInteger windowID; // 0 = screen bottom
 @property (nonatomic, assign) CGFloat offsetX;
 @property (nonatomic, assign) CGFloat x;
@@ -114,7 +163,8 @@ typedef NS_ENUM(NSInteger, PatrickState) {
     PatrickStateStuck = 1
 };
 
-@interface PatrickDive : NSObject
+@interface PatrickDive : NSObject <SceneInteractiveEntity>
+@property (nonatomic, assign) BOOL caughtInTornado;
 @property (nonatomic, assign) NSInteger windowID;
 @property (nonatomic, assign) CGFloat offsetX;
 @property (nonatomic, assign) CGFloat x;
@@ -127,7 +177,8 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 @property (nonatomic, assign) PatrickState state;
 @end
 
-@interface GrumpySquidward : NSObject
+@interface GrumpySquidward : NSObject <SceneInteractiveEntity>
+@property (nonatomic, assign) BOOL caughtInTornado;
 @property (nonatomic, assign) CGFloat x;
 @property (nonatomic, assign) CGFloat y;
 @property (nonatomic, assign) CGFloat dir;
@@ -188,13 +239,22 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 - (CGPoint)pointAtU:(CGFloat)u;
 @end
 
-@interface CatTreat : NSObject
+@interface CatTreat : NSObject <SceneInteractiveEntity>
+@property (nonatomic, assign) BOOL caughtInTornado;
 @property (nonatomic, assign) NSInteger windowID;
 @property (nonatomic, assign) CGFloat offsetX;
 @property (nonatomic, assign) CGFloat x;
 @property (nonatomic, assign) CGFloat y;
 @property (nonatomic, assign) CGFloat vy;
 @property (nonatomic, assign) BOOL landed;
+@end
+
+@interface FishArcadeItem : NSObject
+@property (nonatomic, assign) CGFloat x;
+@property (nonatomic, assign) CGFloat y;
+@property (nonatomic, assign) CGFloat vy;
+@property (nonatomic, assign) NSInteger kind; // 0 = silver fish (+10), 1 = golden fish (+25), 2 = ice snowball (-15)
+@property (nonatomic, assign) CGFloat wobblePhase;
 @end
 
 @interface WinterScene : NSObject
@@ -208,6 +268,7 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 @property (nonatomic, assign) CGFloat treeSparkle;
 @property (nonatomic, strong, readonly) SnowCat *cat;
 @property (nonatomic, strong, readonly) NSMutableArray<SnowPlow *> *plows;
+@property (nonatomic, strong, readonly) NSMutableArray<SnowHelicopter *> *helicopters;
 @property (nonatomic, strong, readonly) NSMutableArray<Snowman *> *snowmen;
 @property (nonatomic, strong, readonly) RollingSnowball *rollingBall;
 @property (nonatomic, strong, readonly) NSMutableArray<ThrownSnowball *> *thrownBalls;
@@ -236,6 +297,13 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 @property (nonatomic, weak) Snowman *activeSculptSnowman;
 @property (nonatomic, assign) NSInteger snowballScore;
 @property (nonatomic, assign) NSInteger snowballHits;
+// Catch the Fish arcade mini-game
+@property (nonatomic, assign, readonly) BOOL fishGameActive;
+@property (nonatomic, assign, readonly) BOOL fishGameFinished;
+@property (nonatomic, assign, readonly) CGFloat fishGameTimeLeft;
+@property (nonatomic, assign, readonly) NSInteger fishGameScore;
+@property (nonatomic, assign, readonly) NSInteger fishGameCombo;
+@property (nonatomic, strong, readonly) NSMutableArray<FishArcadeItem *> *fishItems;
 
 - (instancetype)initWithBounds:(CGSize)bounds isPrimary:(BOOL)isPrimary;
 - (void)stepWithDeltaTime:(CGFloat)dt
@@ -255,9 +323,12 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 - (void)cancelIncompleteSculpt;
 - (void)clearSnowmenWithPhysics:(SnowPhysics *)physics burst:(BOOL)burst;
 
-// Snowball fight mini-game
+// Snowball fight & Catch the Fish mini-games
 - (void)throwSnowballTo:(CGPoint)target;
 - (void)resetSnowballGame;
+- (void)startCatchFishGame;
+- (void)stopCatchFishGame;
+- (void)catReactWithBubble:(NSString *)text happy:(BOOL)happy;
 
 // Interactive garland hanging & grab-to-stretch
 - (void)beginGarlandAt:(CGPoint)pt;
