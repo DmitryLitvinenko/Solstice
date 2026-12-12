@@ -206,8 +206,8 @@
                                   dockW,
                                   bottomDockHeight);
         }
-        HorizontalSpan dockSpan = { MAX(0.0, CGRectGetMinX(dockRect) + 14.0),
-                                    MIN(screenLocalBounds.size.width, CGRectGetMaxX(dockRect) - 14.0) };
+        HorizontalSpan dockSpan = { MAX(0.0, CGRectGetMinX(dockRect)),
+                                    MIN(screenLocalBounds.size.width, CGRectGetMaxX(dockRect)) };
         TrackedWindow *dockWin = [[TrackedWindow alloc] init];
         dockWin.windowID = kDockWindowID;
         dockWin.rect = dockRect;
@@ -269,10 +269,11 @@
     if (tileSize < 16.0 || tileSize > 128.0) {
         tileSize = MAX(32.0, dockHeight - 21.0);
     }
-    // macOS Dock renders each icon in roughly tileSize width, with dividers & pill padding
-    CGFloat dividers = 18.0 + (recentsCount > 0 ? 16.0 : 0.0);
-    CGFloat estimated = (CGFloat)totalTiles * (CGFloat)tileSize + dividers + 16.0;
-    return MIN(screenWidth - 20.0, MAX(220.0, estimated));
+    // macOS Dock renders each icon with ~12% inter-icon spacing, plus dividers & rounded pill padding
+    CGFloat tilePitch = (CGFloat)tileSize * 1.125;
+    CGFloat dividers = 20.0 + (recentsCount > 0 ? 18.0 : 0.0);
+    CGFloat estimated = (CGFloat)totalTiles * tilePitch + dividers + 20.0;
+    return MIN(screenWidth - 16.0, MAX(220.0, estimated));
 }
 
 @end
