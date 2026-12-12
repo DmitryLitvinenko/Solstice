@@ -3,6 +3,15 @@
 #import "WindowTracker.h"
 #import "SnowSettings.h"
 
+typedef NS_ENUM(uint8_t, FlakeKind) {
+    FlakeKindBokeh = 0,      // distant soft snow dot
+    FlakeKindTuft = 1,       // irregular fluffy snow flake
+    FlakeKindCrystal = 2,    // 6-pointed crystalline snowflake
+    FlakeKindPowder = 3,     // fine drifting snow mist
+    FlakeKindClod = 4,       // irregular tumbling snow chunk/slab
+    FlakeKindSnowball = 5    // heavy falling snowball from deep drifts (shatters on impact!)
+};
+
 typedef struct {
     CGFloat x;
     CGFloat y;
@@ -13,6 +22,9 @@ typedef struct {
     CGFloat phase;
     CGFloat swaySpeed;
     CGFloat swayAmp;
+    CGFloat angle;
+    CGFloat spin;
+    FlakeKind kind;
     BOOL isClump;
     NSInteger ignoreWindowID; // 0 = none
     CGFloat ignoreTimer;

@@ -3,6 +3,9 @@
 
 @implementation SnowOverlayView {
     CGImageRef _flakeSprite;
+    CGImageRef _tuftSprite;
+    CGImageRef _crystalSprite;
+    CGImageRef _clodSprite;
     CGImageRef _frostSprite;
     CGImageRef _warmGlowSprite;
     CGGradientRef _driftGradient;
@@ -26,6 +29,9 @@
         self.layer.backgroundColor = [NSColor clearColor].CGColor;
         self.layer.drawsAsynchronously = YES;
         _flakeSprite = [self createFlakeSpriteOfSize:24];
+        _tuftSprite = [self createTuftSpriteOfSize:28];
+        _crystalSprite = [self createCrystalSpriteOfSize:32];
+        _clodSprite = [self createClodSpriteOfSize:32];
         _frostSprite = [self createRadialSpriteOfSize:64 r:0.86 g:0.94 b:1.0 a:1.0];
         _warmGlowSprite = [self createRadialSpriteOfSize:64 r:1.0 g:0.78 b:0.36 a:1.0];
 
@@ -53,6 +59,9 @@
 
 - (void)dealloc {
     if (_flakeSprite) CGImageRelease(_flakeSprite);
+    if (_tuftSprite) CGImageRelease(_tuftSprite);
+    if (_crystalSprite) CGImageRelease(_crystalSprite);
+    if (_clodSprite) CGImageRelease(_clodSprite);
     if (_frostSprite) CGImageRelease(_frostSprite);
     if (_warmGlowSprite) CGImageRelease(_warmGlowSprite);
     if (_driftGradient) CGGradientRelease(_driftGradient);
@@ -144,6 +153,102 @@
 
     CGImageRef img = CGBitmapContextCreateImage(ctx);
     CGGradientRelease(grad);
+    CGContextRelease(ctx);
+    CGColorSpaceRelease(cs);
+    return img;
+}
+
+- (CGImageRef)createTuftSpriteOfSize:(int)size {
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(NULL, (size_t)size, (size_t)size, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+    if (!ctx) { CGColorSpaceRelease(cs); return NULL; }
+    CGFloat s = (CGFloat)size;
+    // Irregular 4-lobe fluffy snow tuft (organic, non-circular!)
+    CGContextSetRGBFillColor(ctx, 0.96, 0.98, 1.0, 0.88);
+    CGContextFillEllipseInRect(ctx, CGRectMake(s * 0.22, s * 0.20, s * 0.44, s * 0.42));
+    CGContextFillEllipseInRect(ctx, CGRectMake(s * 0.36, s * 0.32, s * 0.44, s * 0.40));
+    CGContextFillEllipseInRect(ctx, CGRectMake(s * 0.16, s * 0.38, s * 0.38, s * 0.38));
+    CGContextSetRGBFillColor(ctx, 1.0, 1.0, 1.0, 0.96);
+    CGContextFillEllipseInRect(ctx, CGRectMake(s * 0.28, s * 0.26, s * 0.40, s * 0.38));
+    CGImageRef img = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    CGColorSpaceRelease(cs);
+    return img;
+}
+
+- (CGImageRef)createCrystalSpriteOfSize:(int)size {
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(NULL, (size_t)size, (size_t)size, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+    if (!ctx) { CGColorSpaceRelease(cs); return NULL; }
+    CGFloat c = size * 0.5;
+    CGFloat arm = size * 0.42;
+
+    // Soft center glow
+    CGContextSetRGBFillColor(ctx, 0.92, 0.97, 1.0, 0.45);
+    CGContextFillEllipseInRect(ctx, CGRectMake(c - arm * 0.45, c - arm * 0.45, arm * 0.9, arm * 0.9));
+
+    // Crisp 6-pointed dendrite crystal arms with tiny side branches
+    CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.96);
+    CGContextSetLineCap(ctx, kCGLineCapRound);
+    for (int i = 0; i < 6; i++) {
+        CGFloat ang = i * (M_PI / 3.0);
+        CGFloat dx = cos(ang);
+        CGFloat dy = sin(ang);
+        CGContextSetLineWidth(ctx, 1.45);
+        CGContextMoveToPoint(ctx, c, c);
+        CGContextAddLineToPoint(ctx, c + dx * arm, c + dy * arm);
+        CGContextStrokePath(ctx);
+
+        // Little V-shaped crystal branches at 60% along each arm
+        CGFloat bx = c + dx * arm * 0.62;
+        CGFloat by = c + dy * arm * 0.62;
+        CGFloat bLen = arm * 0.30;
+        CGContextSetLineWidth(ctx, 1.1);
+        CGContextMoveToPoint(ctx, bx, by);
+        CGContextAddLineToPoint(ctx, bx + cos(ang + 0.72) * bLen, by + sin(ang + 0.72) * bLen);
+        CGContextMoveToPoint(ctx, bx, by);
+        CGContextAddLineToPoint(ctx, bx + cos(ang - 0.72) * bLen, by + sin(ang - 0.72) * bLen);
+        CGContextStrokePath(ctx);
+    }
+
+    CGImageRef img = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    CGColorSpaceRelease(cs);
+    return img;
+}
+
+- (CGImageRef)createClodSpriteOfSize:(int)size {
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(NULL, (size_t)size, (size_t)size, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+    if (!ctx) { CGColorSpaceRelease(cs); return NULL; }
+    CGFloat s = (CGFloat)size;
+    // Irregular lumpy snow chunk/slab (faceted & asymmetric, looks like broken roof snow!)
+    CGMutablePathRef path = CGPathCreateMutable();
+    CGPathMoveToPoint(path, NULL, s * 0.14, s * 0.48);
+    CGPathAddLineToPoint(path, NULL, s * 0.28, s * 0.20);
+    CGPathAddLineToPoint(path, NULL, s * 0.64, s * 0.16);
+    CGPathAddLineToPoint(path, NULL, s * 0.88, s * 0.38);
+    CGPathAddLineToPoint(path, NULL, s * 0.80, s * 0.74);
+    CGPathAddLineToPoint(path, NULL, s * 0.46, s * 0.86);
+    CGPathAddLineToPoint(path, NULL, s * 0.18, s * 0.72);
+    CGPathCloseSubpath(path);
+
+    CGContextSetRGBFillColor(ctx, 0.94, 0.97, 1.0, 0.96);
+    CGContextAddPath(ctx, path);
+    CGContextFillPath(ctx);
+
+    // Subtle cool icy underside shading
+    CGContextSetRGBFillColor(ctx, 0.80, 0.89, 0.98, 0.55);
+    CGContextFillEllipseInRect(ctx, CGRectMake(s * 0.26, s * 0.52, s * 0.50, s * 0.30));
+
+    // Crisp snow highlight edge
+    CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.9);
+    CGContextSetLineWidth(ctx, 1.1);
+    CGContextAddPath(ctx, path);
+    CGContextStrokePath(ctx);
+    CGPathRelease(path);
+
+    CGImageRef img = CGBitmapContextCreateImage(ctx);
     CGContextRelease(ctx);
     CGColorSpaceRelease(cs);
     return img;
@@ -298,17 +403,54 @@
         [self drawExplosion:_scene.explosionProgress inContext:ctx];
     }
 
-    // 9. Falling flakes & clumps (fast low-interpolation sprite blitting)
+    // 9. Falling flakes, crystals, irregular clods & heavy tumbling snowballs!
     SnowFlake *flakes = _physics.flakes;
     NSInteger count = _physics.flakeCount;
     if (_flakeSprite) {
         CGContextSetInterpolationQuality(ctx, kCGInterpolationLow);
         for (NSInteger i = 0; i < count; i++) {
             SnowFlake f = flakes[i];
-            CGFloat d = f.radius * 2.4;
-            CGRect r = CGRectMake(f.x - d * 0.5, f.y - d * 0.5, d, d);
+            if (f.kind == FlakeKindSnowball) {
+                // Heavy falling snowball with rotating snow texture!
+                CGContextSaveGState(ctx);
+                CGContextTranslateCTM(ctx, f.x, f.y);
+                [self drawSnowballAt:CGPointZero radius:f.radius inContext:ctx];
+                CGContextRotateCTM(ctx, f.angle);
+                CGContextSetRGBStrokeColor(ctx, 0.72, 0.84, 0.96, 0.50);
+                CGContextSetLineWidth(ctx, 1.1);
+                CGContextAddArc(ctx, 0, 0, f.radius * 0.55, 0.2, 1.5, 0);
+                CGContextStrokePath(ctx);
+                CGContextRestoreGState(ctx);
+                continue;
+            }
+
+            CGImageRef sprite = _flakeSprite;
+            CGFloat scaleMul = 2.4;
+            BOOL rotate = NO;
+            if (f.kind == FlakeKindCrystal && _crystalSprite) {
+                sprite = _crystalSprite;
+                scaleMul = 2.8;
+                rotate = YES;
+            } else if (f.kind == FlakeKindTuft && _tuftSprite) {
+                sprite = _tuftSprite;
+                scaleMul = 2.5;
+            } else if (f.kind == FlakeKindClod && _clodSprite) {
+                sprite = _clodSprite;
+                scaleMul = 2.6;
+                rotate = YES;
+            }
+
+            CGFloat d = f.radius * scaleMul;
             CGContextSetAlpha(ctx, f.alpha);
-            CGContextDrawImage(ctx, r, _flakeSprite);
+            if (rotate) {
+                CGContextSaveGState(ctx);
+                CGContextTranslateCTM(ctx, f.x, f.y);
+                CGContextRotateCTM(ctx, f.angle);
+                CGContextDrawImage(ctx, CGRectMake(-d * 0.5, -d * 0.5, d, d), sprite);
+                CGContextRestoreGState(ctx);
+            } else {
+                CGContextDrawImage(ctx, CGRectMake(f.x - d * 0.5, f.y - d * 0.5, d, d), sprite);
+            }
         }
         CGContextSetAlpha(ctx, 1.0);
     }
