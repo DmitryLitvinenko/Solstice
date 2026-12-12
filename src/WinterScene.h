@@ -4,6 +4,36 @@
 #import "WindowTracker.h"
 #import "SnowSettings.h"
 
+typedef NS_ENUM(NSInteger, SceneForceKind) {
+    SceneForceTornado = 0,
+    SceneForceSleighGust = 1,
+    SceneForcePlowApproach = 2
+};
+
+typedef struct {
+    SceneForceKind kind;
+    CGPoint origin;
+    CGFloat radius;
+    CGFloat dir;
+    CGFloat strength;
+    CGFloat spinPhase;
+    NSInteger windowID;
+} SceneEnvironmentalForce;
+
+/// Unified protocol for any desktop scene object (pets, snowmen, treats, seasonal characters)
+/// that reacts to environmental forces like Snow Tornadoes, Santa's Sleigh gusts, and Snowplows.
+@protocol SceneInteractiveEntity <NSObject>
+@property (nonatomic, assign) BOOL caughtInTornado;
+- (void)applyEnvironmentalForce:(SceneEnvironmentalForce)force
+                             dt:(CGFloat)dt
+                         bounds:(CGSize)bounds
+                     trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap
+                        onBurst:(void (^)(CGPoint pos, NSInteger count, NSInteger winID))burstBlock
+                        onPopup:(void (^)(NSString *text, CGPoint pos))popupBlock;
+- (void)releaseFromTornadoWithBounds:(CGSize)bounds
+                          trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap;
+@end
+
 typedef NS_ENUM(NSInteger, CatState) {
     CatStateWalking = 0,
     CatStateSitting = 1,
@@ -16,7 +46,8 @@ typedef NS_ENUM(NSInteger, CatState) {
     CatStateCarried = 8
 };
 
-@interface SnowCat : NSObject
+@interface SnowCat : NSObject <SceneInteractiveEntity>
+@property (nonatomic, assign) BOOL caughtInTornado;
 @property (nonatomic, assign) NSInteger windowID; // 0 = bottom of screen
 @property (nonatomic, assign) CGFloat offsetX;    // relative to window left when on a window
 @property (nonatomic, assign) CGFloat x;
@@ -88,7 +119,9 @@ typedef NS_ENUM(NSInteger, CatState) {
 @property (nonatomic, assign) BOOL finished;
 @end
 
-@interface Snowman : NSObject
+@interface Snowman : NSObject <SceneInteractiveEntity>
+@property (nonatomic, assign) BOOL caughtInTornado;
+@property (nonatomic, assign) BOOL destroyedByForce;
 @property (nonatomic, assign) NSInteger windowID; // 0 = screen bottom
 @property (nonatomic, assign) CGFloat offsetX;
 @property (nonatomic, assign) CGFloat x;
@@ -130,7 +163,8 @@ typedef NS_ENUM(NSInteger, PatrickState) {
     PatrickStateStuck = 1
 };
 
-@interface PatrickDive : NSObject
+@interface PatrickDive : NSObject <SceneInteractiveEntity>
+@property (nonatomic, assign) BOOL caughtInTornado;
 @property (nonatomic, assign) NSInteger windowID;
 @property (nonatomic, assign) CGFloat offsetX;
 @property (nonatomic, assign) CGFloat x;
@@ -143,7 +177,8 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 @property (nonatomic, assign) PatrickState state;
 @end
 
-@interface GrumpySquidward : NSObject
+@interface GrumpySquidward : NSObject <SceneInteractiveEntity>
+@property (nonatomic, assign) BOOL caughtInTornado;
 @property (nonatomic, assign) CGFloat x;
 @property (nonatomic, assign) CGFloat y;
 @property (nonatomic, assign) CGFloat dir;
@@ -204,7 +239,8 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 - (CGPoint)pointAtU:(CGFloat)u;
 @end
 
-@interface CatTreat : NSObject
+@interface CatTreat : NSObject <SceneInteractiveEntity>
+@property (nonatomic, assign) BOOL caughtInTornado;
 @property (nonatomic, assign) NSInteger windowID;
 @property (nonatomic, assign) CGFloat offsetX;
 @property (nonatomic, assign) CGFloat x;
