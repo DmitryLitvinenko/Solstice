@@ -203,7 +203,7 @@
         [weakSelf openMiniGame:MiniGameWinterMemory];
     };
     vc.onCatchFish = ^{
-        [weakSelf enterMode:OverlayModeCatchFish];
+        [weakSelf openMiniGame:MiniGameCatchFish];
     };
     vc.onHangGarland = ^{
         [weakSelf enterMode:OverlayModeHangGarland];

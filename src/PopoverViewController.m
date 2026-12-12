@@ -425,26 +425,26 @@ static const CGFloat kContentWidth = 296.0;
     NSStackView *s = [self makeTabStack];
     s.spacing = 8;
 
-    [s addArrangedSubview:[self makeSectionLabel:@"Floating Board Games (Windowed)"]];
+    [s addArrangedSubview:[self makeSectionLabel:@"Floating Winter Mini-Games"]];
     NSButton *tttBtn = [NSButton buttonWithTitle:@"❄️ Tic-Tac-Toe" target:self action:@selector(ticTacToeClicked:)];
     tttBtn.bezelStyle = NSBezelStyleRounded;
     NSButton *memBtn = [NSButton buttonWithTitle:@"🃏 Winter Memory" target:self action:@selector(winterMemoryClicked:)];
     memBtn.bezelStyle = NSBezelStyleRounded;
     [s addArrangedSubview:[self makePairRow:tttBtn right:memBtn]];
 
-    NSTextField *boardTip = [NSTextField wrappingLabelWithString:@"Opens in a frosted floating panel — clicks inside stay in the game without blocking your other apps."];
+    NSButton *fishBtn = [NSButton buttonWithTitle:@"🐟 Catch the Fish (Cat House Arena)" target:self action:@selector(catchFishClicked:)];
+    fishBtn.bezelStyle = NSBezelStyleRounded;
+    [fishBtn.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+    [s addArrangedSubview:fishBtn];
+
+    NSTextField *boardTip = [NSTextField wrappingLabelWithString:@"Opens in a snow-free floating glass window above the snowfall without blocking your other apps."];
     boardTip.font = [NSFont systemFontOfSize:10.5];
     boardTip.textColor = [NSColor secondaryLabelColor];
     [s addArrangedSubview:boardTip];
     [boardTip.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
 
     [s addArrangedSubview:[self makeDivider]];
-    [s addArrangedSubview:[self makeSectionLabel:@"Full-Screen Winter Arcade"]];
-
-    NSButton *fishBtn = [NSButton buttonWithTitle:@"🐟 Catch the Fish (30s Arcade)" target:self action:@selector(catchFishClicked:)];
-    fishBtn.bezelStyle = NSBezelStyleRounded;
-    [fishBtn.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
-    [s addArrangedSubview:fishBtn];
+    [s addArrangedSubview:[self makeSectionLabel:@"Full-Screen Winter Modes"]];
 
     NSButton *sbBtn = [NSButton buttonWithTitle:@"🎯 Snowball Fight" target:self action:@selector(snowballClicked:)];
     sbBtn.bezelStyle = NSBezelStyleRounded;
