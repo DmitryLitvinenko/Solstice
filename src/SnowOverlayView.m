@@ -2075,21 +2075,56 @@
     CGContextSaveGState(ctx);
     CGContextTranslateCTM(ctx, h.x, h.y);
 
-    // 1. Magical icy-gold wind gusts & sparkling stardust blowing snow off the Dock!
+    // 1. Realistic swirling winter breeze: soft frost-mist plumes + curling wind ribbons + ice-dust motes!
     if (h.downwashStrength > 0.05) {
         CGFloat a = h.downwashStrength;
-        CGContextSetRGBStrokeColor(ctx, 0.88, 0.96, 1.0, 0.45 * a);
-        CGContextSetLineWidth(ctx, 1.6);
-        CGContextSetLineCap(ctx, kCGLineCapRound);
-        for (int g = -2; g <= 2; g++) {
-            CGFloat sway = sin(h.rotorPhase * 0.35 + g * 1.4) * 8.0;
-            CGFloat topX = g * 16.0;
-            CGFloat botX = g * 24.0 - h.dir * 16.0 + sway;
-            CGFloat len = 52.0 + fabs((CGFloat)g) * 4.0;
-            CGContextMoveToPoint(ctx, topX, 14.0);
-            CGContextAddQuadCurveToPoint(ctx, (topX + botX) * 0.5 + sway * 0.5, 14.0 + len * 0.5, botX, 14.0 + len);
+        CGFloat t = h.rotorPhase * 0.22;
+
+        // (a) Soft billowing frost-mist clouds sweeping back & down under the sleigh and reindeer
+        for (int m = 0; m < 6; m++) {
+            CGFloat phase = fmod(t * 1.4 + m * 0.63, 1.0);
+            CGFloat mx = (38.0 - phase * 95.0) * h.dir + sin(t * 2.5 + m * 1.7) * 6.0;
+            CGFloat my = 12.0 + phase * 52.0;
+            CGFloat rx = 14.0 + phase * 22.0;
+            CGFloat ry = 5.5 + phase * 7.5;
+            CGFloat ma = sin(phase * M_PI) * 0.16 * a;
+            CGContextSetRGBFillColor(ctx, 0.90, 0.96, 1.0, ma);
+            CGContextFillEllipseInRect(ctx, CGRectMake(mx - rx, my - ry, rx * 2.0, ry * 2.0));
         }
-        CGContextStrokePath(ctx);
+
+        // (b) Flowing S-curved wind ribbons with airy curled eddy tips
+        CGContextSetLineCap(ctx, kCGLineCapRound);
+        for (int w = 0; w < 4; w++) {
+            CGFloat phase = fmod(t * 1.15 + w * 0.27, 1.0);
+            CGFloat wa = sin(phase * M_PI) * 0.42 * a;
+            CGFloat sx = (48.0 - w * 18.0 - phase * 28.0) * h.dir;
+            CGFloat sy = 14.0 + w * 8.0 + phase * 18.0;
+            CGFloat ex = sx - (44.0 + w * 6.0) * h.dir;
+            CGFloat ey = sy + 24.0 + sin(t * 2.0 + w) * 6.0;
+            CGFloat c1x = sx - 16.0 * h.dir;
+            CGFloat c1y = sy + 18.0 + cos(t * 2.4 + w) * 5.0;
+            CGFloat c2x = ex + 18.0 * h.dir;
+            CGFloat c2y = ey - 10.0 + sin(t * 2.1 + w * 1.3) * 5.0;
+
+            CGContextSetRGBStrokeColor(ctx, 0.90, 0.97, 1.0, wa);
+            CGContextSetLineWidth(ctx, 1.45 - w * 0.12);
+            CGContextMoveToPoint(ctx, sx, sy);
+            CGContextAddCurveToPoint(ctx, c1x, c1y, c2x, c2y, ex, ey);
+            // Tiny airy eddy curl at the tail of the gust
+            CGContextAddQuadCurveToPoint(ctx, ex - 9.0 * h.dir, ey + 2.0, ex - 5.0 * h.dir, ey - 6.0);
+            CGContextStrokePath(ctx);
+        }
+
+        // (c) Swirling snow-dust motes dancing inside the gust
+        for (int d = 0; d < 10; d++) {
+            CGFloat phase = fmod(t * 1.8 + d * 0.37, 1.0);
+            CGFloat dx = (54.0 - phase * 118.0) * h.dir + sin(t * 3.5 + d * 2.1) * 9.0;
+            CGFloat dy = 14.0 + phase * 58.0 + cos(t * 2.8 + d) * 4.0;
+            CGFloat da = sin(phase * M_PI) * 0.72 * a;
+            CGFloat dr = (d % 3 == 0) ? 2.1 : 1.3;
+            CGContextSetRGBFillColor(ctx, 0.96, 0.99, 1.0, da);
+            CGContextFillEllipseInRect(ctx, CGRectMake(dx - dr, dy - dr, dr * 2.0, dr * 2.0));
+        }
     }
 
     // Flip horizontally if flying left, subtle festive bobbing tilt
