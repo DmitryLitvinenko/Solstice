@@ -212,7 +212,7 @@
     CGRect r = CGRectNull;
     if (_scene.isPrimaryScreen && settings.showCat) {
         SnowCat *c = _scene.cat;
-        r = CGRectUnion(r, CGRectMake(c.x - 105.0, c.y - 120.0, 210.0, 150.0));
+        r = CGRectUnion(r, CGRectMake(c.x - 125.0, c.y - 150.0, 250.0, 185.0));
         for (CatTreat *t in _scene.treats) {
             r = CGRectUnion(r, CGRectMake(t.x - 22.0, t.y - 22.0, 44.0, 44.0));
         }
@@ -1370,10 +1370,10 @@
 }
 
 - (void)drawBengalRosetteAtX:(CGFloat)x y:(CGFloat)y rx:(CGFloat)rx ry:(CGFloat)ry inContext:(CGContextRef)ctx {
-    // Authentic two-tone Bengal rosette: dark chocolate outer ring + warm caramel center
-    CGContextSetRGBFillColor(ctx, 0.24, 0.13, 0.05, 0.92);
+    // Silver Bengal two-tone leopard rosette: charcoal outer ring + smoky silver-gray center
+    CGContextSetRGBFillColor(ctx, 0.16, 0.18, 0.22, 0.92);
     CGContextFillEllipseInRect(ctx, CGRectMake(x - rx, y - ry, rx * 2.0, ry * 2.0));
-    CGContextSetRGBFillColor(ctx, 0.66, 0.37, 0.13, 0.90);
+    CGContextSetRGBFillColor(ctx, 0.44, 0.47, 0.52, 0.90);
     CGContextFillEllipseInRect(ctx, CGRectMake(x - rx * 0.56, y - ry * 0.56, rx * 1.12, ry * 1.12));
 }
 
@@ -1386,11 +1386,11 @@
     BOOL hasStripes = (settings.catCoat == CatCoatGinger || settings.catCoat == CatCoatGray);
 
     if (isBengal) {
-        bodyRGB[0]   = 0.90; bodyRGB[1]   = 0.64; bodyRGB[2]   = 0.28; // warm golden-amber
-        tailRGB[0]   = 0.84; tailRGB[1]   = 0.56; tailRGB[2]   = 0.22;
-        chestRGB[0]  = 0.98; chestRGB[1]  = 0.91; chestRGB[2]  = 0.76; // cream belly
-        stripeRGB[0] = 0.24; stripeRGB[1] = 0.13; stripeRGB[2] = 0.05; // dark chocolate
-        eyeRGB[0]    = 0.24; eyeRGB[1]    = 0.78; eyeRGB[2]    = 0.42; // vivid emerald green!
+        bodyRGB[0]   = 0.70; bodyRGB[1]   = 0.73; bodyRGB[2]   = 0.77; // sleek silver-gray coat
+        tailRGB[0]   = 0.60; tailRGB[1]   = 0.63; tailRGB[2]   = 0.68;
+        chestRGB[0]  = 0.98; chestRGB[1]  = 0.99; chestRGB[2]  = 1.00; // crisp white paws & chest!
+        stripeRGB[0] = 0.16; stripeRGB[1] = 0.18; stripeRGB[2] = 0.22; // charcoal markings
+        eyeRGB[0]    = 0.22; eyeRGB[1]    = 0.80; eyeRGB[2]    = 0.44; // vivid emerald green!
     } else if (settings.catCoat == CatCoatTuxedo) {
         bodyRGB[0]   = 0.15; bodyRGB[1]   = 0.16; bodyRGB[2]   = 0.20;
         tailRGB[0]   = 0.12; tailRGB[1]   = 0.13; tailRGB[2]   = 0.16;
@@ -1418,10 +1418,11 @@
         eyeRGB[0]    = 0.34; eyeRGB[1]    = 0.74; eyeRGB[2]    = 0.38;
     }
 
-    CGFloat bob = (c.state == CatStateWalking) ? fabs(sin(c.walkPhase)) * 2.2 : 0.0;
-    CGFloat shakeDx = (c.state == CatStateShaking) ? sin(c.animPhase * 9.0) * 3.4 : 0.0;
+    const CGFloat catScale = 1.38;
+    CGFloat bob = (c.state == CatStateWalking) ? fabs(sin(c.walkPhase)) * 2.8 : 0.0;
+    CGFloat shakeDx = (c.state == CatStateShaking) ? sin(c.animPhase * 9.0) * 4.2 : 0.0;
     CGContextTranslateCTM(ctx, c.x + shakeDx, c.y - bob);
-    CGContextScaleCTM(ctx, c.dir, 1.0);
+    CGContextScaleCTM(ctx, c.dir * catScale, catScale);
 
     // Lightweight soft contact shadow under paws (replaces expensive CPU Gaussian CGContextSetShadow!)
     if (c.state != CatStateJumpingToLedge && c.state != CatStateCarried) {
@@ -1521,8 +1522,8 @@
         const char *zs[3] = { "z", "Z", "z" };
         for (int k = 0; k < 3; k++) {
             CGFloat phase = fmod(c.animPhase * 0.22 + k * 0.33, 1.0);
-            CGFloat zx = c.x + c.dir * (10.0 + k * 5.0) + sin(phase * 6.0 + k) * 4.0;
-            CGFloat zy = c.y - 24.0 - phase * 26.0;
+            CGFloat zx = c.x + c.dir * (14.0 + k * 6.0) + sin(phase * 6.0 + k) * 4.5;
+            CGFloat zy = c.y - 36.0 - phase * 30.0;
             CGFloat za = sin(phase * M_PI) * 0.85;
             NSDictionary *zAttrs = @{
                 NSFontAttributeName: [NSFont systemFontOfSize:(9.0 + k * 1.8) weight:NSFontWeightBold],
@@ -1704,8 +1705,8 @@
     // Cute speech/thought cloud bubble above cat's head (unflipped!)
     if (c.bubbleText.length > 0 && c.bubbleTimer > 0.0) {
         CGFloat alpha = MIN(1.0, c.bubbleTimer * 2.2);
-        CGFloat bx = c.x + c.dir * 8.0;
-        CGFloat by = c.y - 56.0;
+        CGFloat bx = c.x + c.dir * 10.0;
+        CGFloat by = c.y - 76.0;
         NSDictionary *attrs = @{
             NSFontAttributeName: [NSFont systemFontOfSize:11 weight:NSFontWeightSemibold],
             NSForegroundColorAttributeName: [NSColor colorWithCalibratedRed:0.14 green:0.16 blue:0.20 alpha:alpha]
@@ -1909,7 +1910,7 @@
     }
 
     // Nose
-    CGContextSetRGBFillColor(ctx, isBengal ? 0.72 : 0.96, isBengal ? 0.34 : 0.56, isBengal ? 0.24 : 0.62, 1.0);
+    CGContextSetRGBFillColor(ctx, isBengal ? 0.82 : 0.96, isBengal ? 0.54 : 0.56, isBengal ? 0.58 : 0.62, 1.0);
     CGContextFillEllipseInRect(ctx, CGRectMake(headX + 0.4, headY + 0.8, 2.8, 2.2));
 
     // Whiskers

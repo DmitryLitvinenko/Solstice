@@ -227,8 +227,8 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 - (BOOL)tryBeginCatGrabAt:(CGPoint)pt settings:(SnowSettings *)settings {
     if (!_isPrimaryScreen || !settings.showCat) return NO;
     CGFloat dx = pt.x - _cat.x;
-    CGFloat dy = pt.y - (_cat.y - 18.0);
-    if (hypot(dx, dy) < 34.0) {
+    CGFloat dy = pt.y - (_cat.y - 25.0);
+    if (hypot(dx, dy) < 46.0) {
         _catGrabPending = YES;
         _catGrabStart = pt;
         return YES;
@@ -253,8 +253,8 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     if (_cat.state == CatStateCarried) {
         CGFloat dx = pt.x - _cat.x;
         if (fabs(dx) > 3.0) _cat.dir = (dx >= 0.0) ? 1.0 : -1.0;
-        _cat.x = MAX(28.0, MIN(_bounds.width - 28.0, pt.x));
-        _cat.y = MAX(42.0, MIN(_bounds.height - 6.0, pt.y + 24.0));
+        _cat.x = MAX(36.0, MIN(_bounds.width - 36.0, pt.x));
+        _cat.y = MAX(56.0, MIN(_bounds.height - 6.0, pt.y + 34.0));
     }
 }
 
@@ -301,15 +301,15 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     // Click on the desktop cat -> meow + purr + happy eyes + hop + floating heart!
     if (!_isPrimaryScreen || !settings.showCat) return;
     CGFloat dx = pt.x - _cat.x;
-    CGFloat dy = pt.y - (_cat.y - 18.0);
-    if (hypot(dx, dy) < 34.0) {
+    CGFloat dy = pt.y - (_cat.y - 25.0);
+    if (hypot(dx, dy) < 46.0) {
         [[WinterAudioEngine shared] playCatMeow];
         [[WinterAudioEngine shared] playCatPurr];
         _catPurrCooldown = 3.0;
         _cat.happyTimer = 2.8;
         _cat.bubbleText = @"Meow~ ❤️";
         _cat.bubbleTimer = 2.4;
-        [self addPopup:@"❤️" at:CGPointMake(_cat.x + wsRandRange(-10, 10), _cat.y - 44.0)];
+        [self addPopup:@"❤️" at:CGPointMake(_cat.x + wsRandRange(-12, 12), _cat.y - 60.0)];
         if (_cat.state != CatStateJumpingToLedge && _cat.state != CatStateCarried) {
             _cat.state = CatStatePouncing;
             _cat.vy = -135.0;
@@ -1532,8 +1532,8 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     // Smooth live eye pupil tracking toward cursor!
     CGFloat targetLookX = 0.0, targetLookY = 0.0;
     if (hasMouse && c.state != CatStateSleeping) {
-        CGFloat headWorldX = c.x + c.dir * 8.0;
-        CGFloat headWorldY = c.y - 26.0;
+        CGFloat headWorldX = c.x + c.dir * 11.0;
+        CGFloat headWorldY = c.y - 36.0;
         CGFloat dx = (mouseLocal.x - headWorldX) * c.dir; // account for flipped CTM
         CGFloat dy = mouseLocal.y - headWorldY;
         CGFloat dist = hypot(dx, dy);
@@ -1845,19 +1845,19 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     CGFloat cursorDist = 9999.0;
     if (hasMouse) {
         CGFloat dx = mouseLocal.x - c.x;
-        CGFloat dy = mouseLocal.y - (c.y - 20.0);
+        CGFloat dy = mouseLocal.y - (c.y - 26.0);
         cursorDist = hypot(dx, dy);
         CGFloat cursorMoveSpeed = _hasCatLastMouse ? (hypot(mouseLocal.x - _catLastMouseForPet.x, mouseLocal.y - _catLastMouseForPet.y) / MAX(0.005, dt)) : 0.0;
         _catLastMouseForPet = mouseLocal;
         _hasCatLastMouse = YES;
 
-        if (cursorDist < 34.0) {
+        if (cursorDist < 46.0) {
             if (cursorMoveSpeed > 22.0 && cursorMoveSpeed < 650.0) {
                 // Active gentle stroking!
                 _catPetTimer += dt * 1.8;
                 c.happyTimer = MAX(c.happyTimer, 1.4);
                 if (c.heartSpawnCooldown <= 0.0) {
-                    [self addPopup:@"❤️" at:CGPointMake(c.x + wsRandRange(-14, 14), c.y - 42.0)];
+                    [self addPopup:@"❤️" at:CGPointMake(c.x + wsRandRange(-16, 16), c.y - 58.0)];
                     c.heartSpawnCooldown = 0.65;
                 }
             } else {
