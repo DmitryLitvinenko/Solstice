@@ -448,10 +448,7 @@
         ov.view.onRollEnd = ^(CGPoint pt) {
             ScreenOverlay *strongOv = weakOv;
             if (!strongOv) return;
-            BOOL completed = [strongOv.scene finishRollingSnowballAt:pt physics:strongOv.physics];
-            if (completed) {
-                [weakSelf exitInteractionMode];
-            }
+            [strongOv.scene finishRollingSnowballAt:pt physics:strongOv.physics];
         };
         ov.view.onThrowSnowball = ^(CGPoint pt) {
             ScreenOverlay *strongOv = weakOv;

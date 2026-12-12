@@ -43,6 +43,7 @@ typedef NS_ENUM(NSInteger, CatState) {
 @property (nonatomic, assign) CGFloat scarfWavePhase;
 @property (nonatomic, assign) CGFloat garlandBatCooldown;
 @property (nonatomic, assign) CGFloat heartSpawnCooldown;
+@property (nonatomic, assign) CGFloat fishCarryTimer; // >0 -> proudly carrying caught fish in mouth!
 // Parabolic ledge jump state
 @property (nonatomic, assign) CGPoint jumpStart;
 @property (nonatomic, assign) CGPoint jumpEnd;

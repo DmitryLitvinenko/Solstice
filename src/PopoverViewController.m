@@ -50,8 +50,8 @@
     // Cat tab
     NSButton *_catEnableCheck;
     NSSegmentedControl *_catCoatControl;
-    NSSegmentedControl *_catHatControl;
-    NSSegmentedControl *_catScarfControl;
+    NSPopUpButton *_catHatPopup;
+    NSPopUpButton *_catScarfPopup;
     NSSegmentedControl *_catBehaviorControl;
     NSButton *_laserToggleBtn;
 
@@ -368,23 +368,21 @@ static const CGFloat kContentWidth = 296.0;
     [s addArrangedSubview:_catCoatControl];
     [_catCoatControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
 
-    _catHatControl = [NSSegmentedControl segmentedControlWithLabels:@[@"No Hat", @"🎅 Santa", @"🧶 Beanie"]
-                                                       trackingMode:NSSegmentSwitchTrackingSelectOne
-                                                             target:self
-                                                             action:@selector(catSettingsChanged:)];
-    _catHatControl.controlSize = NSControlSizeSmall;
-    _catHatControl.segmentDistribution = NSSegmentDistributionFillEqually;
-    [s addArrangedSubview:_catHatControl];
-    [_catHatControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+    _catHatPopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    _catHatPopup.controlSize = NSControlSizeSmall;
+    _catHatPopup.font = [NSFont systemFontOfSize:11];
+    [_catHatPopup addItemsWithTitles:@[@"No Hat", @"🎅 Santa Hat", @"🧶 Beanie"]];
+    _catHatPopup.target = self;
+    _catHatPopup.action = @selector(catSettingsChanged:);
 
-    _catScarfControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Red Scarf", @"Blue", @"Green", @"No Scarf"]
-                                                         trackingMode:NSSegmentSwitchTrackingSelectOne
-                                                               target:self
-                                                               action:@selector(catSettingsChanged:)];
-    _catScarfControl.controlSize = NSControlSizeSmall;
-    _catScarfControl.segmentDistribution = NSSegmentDistributionFillEqually;
-    [s addArrangedSubview:_catScarfControl];
-    [_catScarfControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+    _catScarfPopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    _catScarfPopup.controlSize = NSControlSizeSmall;
+    _catScarfPopup.font = [NSFont systemFontOfSize:11];
+    [_catScarfPopup addItemsWithTitles:@[@"No Scarf", @"🔴 Red Scarf", @"🔵 Blue Scarf", @"🟢 Green Scarf"]];
+    _catScarfPopup.target = self;
+    _catScarfPopup.action = @selector(catSettingsChanged:);
+
+    [s addArrangedSubview:[self makePairRow:_catHatPopup right:_catScarfPopup]];
 
     [s addArrangedSubview:[self makeSectionLabel:@"Behavior & Play"]];
     _catBehaviorControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Auto", @"Follow", @"Bottom", @"Sleep"]
@@ -579,8 +577,9 @@ static const CGFloat kContentWidth = 296.0;
     _catEnableCheck.state = s.showCat ? NSControlStateValueOn : NSControlStateValueOff;
     _mainCatCheck.state = s.showCat ? NSControlStateValueOn : NSControlStateValueOff;
     _catCoatControl.selectedSegment = MAX(0, MIN(4, (NSInteger)s.catCoat));
-    _catHatControl.selectedSegment = MAX(0, MIN(2, (NSInteger)s.catHat));
-    _catScarfControl.selectedSegment = (NSInteger)s.catScarf;
+    [_catHatPopup selectItemAtIndex:MAX(0, MIN(2, (NSInteger)s.catHat))];
+    NSInteger scarfPopupIdx = (s.catScarf == CatScarfNone) ? 0 : ((NSInteger)s.catScarf + 1);
+    [_catScarfPopup selectItemAtIndex:MAX(0, MIN(3, scarfPopupIdx))];
     _catBehaviorControl.selectedSegment = (NSInteger)s.catBehavior;
     _laserToggleBtn.title = s.catLaserActive ? @"🔴 Laser: ON" : @"🔴 Laser: Off";
     _squidwardCheck.state = s.showSquidward ? NSControlStateValueOn : NSControlStateValueOff;
@@ -651,8 +650,9 @@ static const CGFloat kContentWidth = 296.0;
     SnowSettings *s = [SnowSettings shared];
     s.showCat = (_catEnableCheck.state == NSControlStateValueOn);
     s.catCoat = (CatCoat)_catCoatControl.selectedSegment;
-    s.catHat = (CatHat)_catHatControl.selectedSegment;
-    s.catScarf = (CatScarf)_catScarfControl.selectedSegment;
+    s.catHat = (CatHat)_catHatPopup.indexOfSelectedItem;
+    NSInteger scarfSel = _catScarfPopup.indexOfSelectedItem;
+    s.catScarf = (scarfSel == 0) ? CatScarfNone : (CatScarf)(scarfSel - 1);
     s.catBehavior = (CatBehavior)_catBehaviorControl.selectedSegment;
     [s save];
     [self syncFromSettings];

@@ -202,7 +202,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     if (!_isPrimaryScreen) return;
     CatTreat *t = [[CatTreat alloc] init];
     t.windowID = _cat.windowID;
-    CGFloat offset = (_cat.dir >= 0 ? 1.0 : -1.0) * wsRandRange(75.0, 145.0);
+    CGFloat offset = (_cat.dir >= 0 ? 1.0 : -1.0) * wsRandRange(52.0, 108.0);
     CGFloat tx = MAX(60.0, MIN(_bounds.width - 60.0, _cat.x + offset));
     if (t.windowID != 0) {
         SnowDrift *d = physics.windowDrifts[@(t.windowID)];
@@ -210,11 +210,12 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
             tx = MAX(d.originX + 26.0, MIN(d.originX + d.width - 26.0, tx));
             t.offsetX = tx - d.originX;
         } else {
-            t.windowID = 0;
+            // Even if snow is off, keep treat on the same ledge relative to cat!
+            t.offsetX = _cat.offsetX + (tx - _cat.x);
         }
     }
     t.x = tx;
-    t.y = MAX(40.0, _cat.y - 120.0);
+    t.y = MAX(32.0, _cat.y - 170.0);
     t.vy = 0.0;
     t.landed = NO;
     [_treats addObject:t];
@@ -1103,7 +1104,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 
     // 1. Update cat & treats (primary screen only)
     if (_isPrimaryScreen && settings.showCat) {
-        [self stepTreatsWithDt:clampedDt physics:physics];
+        [self stepTreatsWithDt:clampedDt physics:physics trackedMap:trackedMap];
         [self stepCatWithDt:clampedDt physics:physics trackedMap:trackedMap mouseLocal:mouseLocal hasMouse:hasMouse settings:settings];
     }
 
@@ -1471,13 +1472,19 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 
 #pragma mark - Cat AI (Bottom + Window Walking + Play Modes!)
 
-- (void)stepTreatsWithDt:(CGFloat)dt physics:(SnowPhysics *)physics {
+- (void)stepTreatsWithDt:(CGFloat)dt
+                 physics:(SnowPhysics *)physics
+              trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap {
     for (NSInteger i = (NSInteger)_treats.count - 1; i >= 0; i--) {
         CatTreat *t = _treats[(NSUInteger)i];
         CGFloat floorY = _bounds.height - 6.0;
         if (t.windowID != 0) {
+            TrackedWindow *tw = trackedMap[@(t.windowID)];
             SnowDrift *d = physics.windowDrifts[@(t.windowID)];
-            if (d) {
+            if (tw) {
+                t.x = tw.rect.origin.x + MIN(tw.rect.size.width - 20.0, MAX(20.0, t.offsetX));
+                floorY = tw.rect.origin.y - 4.0;
+            } else if (d) {
                 t.x = d.originX + MIN(d.width - 20.0, MAX(20.0, t.offsetX));
                 floorY = d.baseY - 4.0;
             } else {
@@ -1485,7 +1492,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
             }
         }
         if (!t.landed) {
-            t.vy += 420.0 * dt;
+            t.vy += 310.0 * dt; // Gently slower fall so cat can leap up & catch mid-air!
             t.y += t.vy * dt;
             if (t.y >= floorY) {
                 t.y = floorY;
@@ -1513,6 +1520,17 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     c.happyTimer = MAX(0.0, c.happyTimer - dt);
     c.garlandBatCooldown = MAX(0.0, c.garlandBatCooldown - dt);
     c.heartSpawnCooldown = MAX(0.0, c.heartSpawnCooldown - dt);
+    if (c.fishCarryTimer > 0.0) {
+        c.fishCarryTimer = MAX(0.0, c.fishCarryTimer - dt);
+        if (c.fishCarryTimer == 0.0) {
+            // Finished carrying the fish -> happily eats it!
+            c.happyTimer = 2.8;
+            c.bubbleText = @"Yum~ 🐟❤️";
+            c.bubbleTimer = 2.4;
+            [[WinterAudioEngine shared] playCatPurr];
+            [self addPopup:@"❤️" at:CGPointMake(c.x + wsRandRange(-10, 10), c.y - 56.0)];
+        }
+    }
 
     // Speech bubble countdown
     if (c.bubbleTimer > 0.0) {
@@ -1591,8 +1609,13 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         } else {
             // Update destination if target window moved mid-jump
             if (c.jumpTargetWindowID != 0) {
+                TrackedWindow *targetWin = trackedMap[@(c.jumpTargetWindowID)];
                 SnowDrift *targetDrift = physics.windowDrifts[@(c.jumpTargetWindowID)];
-                if (targetDrift) {
+                if (targetWin) {
+                    CGFloat clampedOff = MIN(targetWin.rect.size.width - 28.0, MAX(28.0, c.jumpTargetOffsetX));
+                    c.jumpTargetOffsetX = clampedOff;
+                    c.jumpEnd = CGPointMake(targetWin.rect.origin.x + clampedOff, targetWin.rect.origin.y);
+                } else if (targetDrift) {
                     CGFloat clampedOff = MIN(targetDrift.width - 28.0, MAX(28.0, c.jumpTargetOffsetX));
                     c.jumpTargetOffsetX = clampedOff;
                     c.jumpEnd = CGPointMake(targetDrift.originX + clampedOff, targetDrift.baseY);
@@ -1609,29 +1632,39 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         return;
     }
 
-    // Validate current window if cat is standing on one
+    // Validate current window/Dock ledge using trackedMap (works even when Snow or Window Drifts are OFF!)
     SnowDrift *currentDrift = nil;
+    CGFloat currentOriginX = 0.0;
     CGFloat minX = 52.0;
     CGFloat maxX = _bounds.width - 52.0;
     CGFloat groundY = _bounds.height;
 
     if (c.windowID != 0) {
-        currentDrift = physics.windowDrifts[@(c.windowID)];
         TrackedWindow *tw = trackedMap[@(c.windowID)];
-        BOOL windowGone = (!currentDrift || currentDrift.visibleSpans.count == 0);
-        BOOL windowShaken = (tw && tw.shakeImpulse > 0.35);
+        currentDrift = physics.windowDrifts[@(c.windowID)];
+        NSArray<NSValue *> *spans = tw ? tw.visibleTopSpans : currentDrift.visibleSpans;
+        CGFloat winOriginX = tw ? tw.rect.origin.x : currentDrift.originX;
+        CGFloat winWidth = tw ? tw.rect.size.width : currentDrift.width;
+        CGFloat winTopY = tw ? tw.rect.origin.y : currentDrift.baseY;
+        BOOL windowGone = ((!tw && !currentDrift) || spans.count == 0);
+        BOOL windowShaken = (tw && !tw.isDock && tw.shakeImpulse > 0.35);
 
         if (windowGone || windowShaken) {
-            // Leap gracefully down to the bottom of the screen!
             CGFloat landX = MAX(60.0, MIN(_bounds.width - 60.0, c.x + c.dir * 40.0));
-            [self startCatJumpToWindowID:0 offsetX:landX targetPoint:CGPointMake(landX, _bounds.height)];
+            TrackedWindow *dockWin = trackedMap[@(kDockWindowID)];
+            if (dockWin && landX >= dockWin.rect.origin.x - 10.0 && landX <= CGRectGetMaxX(dockWin.rect) + 10.0) {
+                CGFloat destX = MAX(dockWin.rect.origin.x + 26.0, MIN(CGRectGetMaxX(dockWin.rect) - 26.0, landX));
+                [self startCatJumpToWindowID:kDockWindowID offsetX:(destX - dockWin.rect.origin.x) targetPoint:CGPointMake(destX, dockWin.rect.origin.y)];
+            } else {
+                [self startCatJumpToWindowID:0 offsetX:landX targetPoint:CGPointMake(landX, _bounds.height)];
+            }
             return;
         }
 
         // Find the visible span containing the cat (or widest span)
-        HorizontalSpan activeSpan = { currentDrift.originX + 24.0, currentDrift.originX + currentDrift.width - 24.0 };
+        HorizontalSpan activeSpan = { winOriginX + 24.0, winOriginX + winWidth - 24.0 };
         CGFloat widest = -1.0;
-        for (NSValue *val in currentDrift.visibleSpans) {
+        for (NSValue *val in spans) {
             HorizontalSpan s;
             [val getValue:&s];
             CGFloat w = s.endX - s.startX;
@@ -1651,8 +1684,9 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
             [self startCatJumpToWindowID:0 offsetX:landX targetPoint:CGPointMake(landX, _bounds.height)];
             return;
         }
-        c.x = currentDrift.originX + c.offsetX;
-        groundY = currentDrift.baseY;
+        currentOriginX = winOriginX;
+        c.x = winOriginX + c.offsetX;
+        groundY = winTopY;
     } else {
         currentDrift = physics.bottomDrift;
     }
@@ -1660,7 +1694,19 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     CGFloat snowH = currentDrift ? [currentDrift heightAtScreenX:c.x] : 0.0;
     CGFloat surfaceY = groundY - MIN(16.0, snowH * 0.45);
 
-    // Sleep mode: curl up into a cozy breathing ball!
+    // NEVER walk or sleep in front of the macOS Dock! Always check Dock BEFORE Sleep mode and even when Snow is OFF!
+    if (c.windowID == 0) {
+        TrackedWindow *dockWin = trackedMap[@(kDockWindowID)];
+        if (dockWin && c.x >= dockWin.rect.origin.x - 16.0 && c.x <= CGRectGetMaxX(dockWin.rect) + 16.0) {
+            CGFloat destX = MAX(dockWin.rect.origin.x + 28.0, MIN(CGRectGetMaxX(dockWin.rect) - 28.0, c.x + c.dir * 20.0));
+            [self startCatJumpToWindowID:kDockWindowID
+                                 offsetX:(destX - dockWin.rect.origin.x)
+                             targetPoint:CGPointMake(destX, dockWin.rect.origin.y)];
+            return;
+        }
+    }
+
+    // Sleep mode: curl up into a cozy breathing ball (on top of the Dock or floor)!
     if (settings.catBehavior == CatBehaviorSleep && c.state != CatStatePouncing) {
         c.state = CatStateSleeping;
         c.y = surfaceY;
@@ -1670,23 +1716,17 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     // Bottom-only mode: jump down if currently on a regular window (Dock is fine!)
     if (settings.catBehavior == CatBehaviorBottomOnly && c.windowID != 0 && c.windowID != kDockWindowID) {
         CGFloat landX = MAX(60.0, MIN(_bounds.width - 60.0, c.x));
-        [self startCatJumpToWindowID:0 offsetX:landX targetPoint:CGPointMake(landX, _bounds.height)];
+        TrackedWindow *dockWin = trackedMap[@(kDockWindowID)];
+        if (dockWin && landX >= dockWin.rect.origin.x - 12.0 && landX <= CGRectGetMaxX(dockWin.rect) + 12.0) {
+            CGFloat destX = MAX(dockWin.rect.origin.x + 28.0, MIN(CGRectGetMaxX(dockWin.rect) - 28.0, landX));
+            [self startCatJumpToWindowID:kDockWindowID offsetX:(destX - dockWin.rect.origin.x) targetPoint:CGPointMake(destX, dockWin.rect.origin.y)];
+        } else {
+            [self startCatJumpToWindowID:0 offsetX:landX targetPoint:CGPointMake(landX, _bounds.height)];
+        }
         return;
     }
 
-    // Never walk behind the macOS Dock! If on screen bottom and entering Dock horizontal range, hop right onto the Dock!
-    if (c.windowID == 0) {
-        SnowDrift *dockDrift = physics.windowDrifts[@(kDockWindowID)];
-        if (dockDrift && c.x >= dockDrift.originX - 10.0 && c.x <= dockDrift.originX + dockDrift.width + 10.0) {
-            CGFloat destX = MAX(dockDrift.originX + 26.0, MIN(dockDrift.originX + dockDrift.width - 26.0, c.x + c.dir * 26.0));
-            [self startCatJumpToWindowID:kDockWindowID
-                                 offsetX:(destX - dockDrift.originX)
-                             targetPoint:CGPointMake(destX, dockDrift.baseY)];
-            return;
-        }
-    }
-
-    // Check for dropped fish treats on the same surface!
+    // Check for dropped fish treats on the same surface -> leap to catch mid-air or snatch up & carry in mouth!
     CatTreat *nearestTreat = nil;
     for (CatTreat *t in _treats) {
         if (t.windowID == c.windowID) {
@@ -1696,22 +1736,33 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     }
     if (nearestTreat) {
         CGFloat dx = nearestTreat.x - c.x;
-        if (fabs(dx) < 18.0 && nearestTreat.landed) {
+        BOOL catchMidAir = (!nearestTreat.landed && fabs(dx) < 38.0 && nearestTreat.y >= c.y - 86.0 && nearestTreat.y <= c.y + 10.0);
+        BOOL catchOnGround = (nearestTreat.landed && fabs(dx) < 26.0);
+        if (catchMidAir || catchOnGround) {
             [_treats removeObject:nearestTreat];
             [[WinterAudioEngine shared] playCatPurr];
-            c.bubbleText = @"Purr~ 🐟";
-            c.bubbleTimer = 2.6;
-            c.state = CatStatePouncing;
-            c.vy = -140.0;
-            c.stateTimer = 0.6;
+            c.fishCarryTimer = 7.5;
+            c.happyTimer = 1.6;
+            if (catchMidAir) {
+                c.bubbleText = @"Caught! 🐟";
+                c.bubbleTimer = 2.2;
+                c.state = CatStatePouncing;
+                c.vy = -155.0;
+                c.stateTimer = 0.6;
+            } else {
+                c.bubbleText = @"Mine! 🐟";
+                c.bubbleTimer = 2.2;
+                c.state = CatStateWalking;
+                c.stateTimer = 7.5;
+            }
             return;
         } else if (c.state != CatStatePouncing) {
             c.state = CatStateWalking;
             c.dir = (dx >= 0.0) ? 1.0 : -1.0;
-            c.x = MIN(maxX, MAX(minX, c.x + c.dir * 75.0 * dt));
+            c.x = MIN(maxX, MAX(minX, c.x + c.dir * 86.0 * dt));
             c.y = surfaceY;
-            c.walkPhase += dt * 11.0;
-            if (c.windowID != 0 && currentDrift) c.offsetX = c.x - currentDrift.originX;
+            c.walkPhase += dt * 12.0;
+            if (c.windowID != 0) c.offsetX = c.x - currentOriginX;
             return;
         }
     }
@@ -1898,12 +1949,12 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         c.vy += 460.0 * dt;
         c.y += c.vy * dt;
         c.x = MIN(maxX, MAX(minX, c.x + c.dir * 45.0 * dt));
-        if (c.windowID != 0 && currentDrift) c.offsetX = c.x - currentDrift.originX;
+        if (c.windowID != 0) c.offsetX = c.x - currentOriginX;
         if (c.y >= surfaceY) {
             c.y = surfaceY;
             c.vy = 0.0;
-            c.state = CatStateSitting;
-            c.stateTimer = wsRandRange(1.5, 3.0);
+            c.state = (c.fishCarryTimer > 0.0) ? CatStateWalking : CatStateSitting;
+            c.stateTimer = (c.fishCarryTimer > 0.0) ? c.fishCarryTimer : wsRandRange(1.5, 3.0);
             [self burstSnowAt:CGPointMake(c.x, c.y - 2.0) count:5 physics:physics windowID:c.windowID];
         }
     } else if (c.state == CatStateShaking) {
@@ -1947,8 +1998,8 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
             c.x = maxX;
             c.dir = -1.0;
         }
-        if (c.windowID != 0 && currentDrift) {
-            c.offsetX = c.x - currentDrift.originX;
+        if (c.windowID != 0) {
+            c.offsetX = c.x - currentOriginX;
         }
 
         if (snowH > 4.0 && wsRandUnit() < 0.06) {
@@ -1970,7 +2021,10 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     } else {
         // Sitting -> naturally transition into grooming, napping, stretching, hopping, or walking
         c.y = surfaceY;
-        if (c.stateTimer <= 0.0) {
+        if (c.fishCarryTimer > 0.0) {
+            c.state = CatStateWalking;
+            c.stateTimer = c.fishCarryTimer;
+        } else if (c.stateTimer <= 0.0) {
             CGFloat roll = wsRandUnit();
             if (roll < 0.22) {
                 c.state = CatStateGrooming;
