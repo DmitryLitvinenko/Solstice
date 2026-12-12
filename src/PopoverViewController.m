@@ -51,7 +51,6 @@
 
     // Cat tab
     NSButton *_catEnableCheck;
-    NSSegmentedControl *_catCoatControl;
     NSPopUpButton *_catHatPopup;
     NSPopUpButton *_catScarfPopup;
     NSSegmentedControl *_catBehaviorControl;
@@ -378,15 +377,7 @@ static const CGFloat kContentWidth = 296.0;
     _catEnableCheck = [NSButton checkboxWithTitle:@"🐱 Show Desktop Cat" target:self action:@selector(catSettingsChanged:)];
     [s addArrangedSubview:_catEnableCheck];
 
-    [s addArrangedSubview:[self makeSectionLabel:@"Coat & Accessories"]];
-    _catCoatControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Bengal", @"Ginger", @"Tuxedo", @"Snow", @"Gray"]
-                                                        trackingMode:NSSegmentSwitchTrackingSelectOne
-                                                              target:self
-                                                              action:@selector(catSettingsChanged:)];
-    _catCoatControl.controlSize = NSControlSizeSmall;
-    _catCoatControl.segmentDistribution = NSSegmentDistributionFillEqually;
-    [s addArrangedSubview:_catCoatControl];
-    [_catCoatControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+    [s addArrangedSubview:[self makeSectionLabel:@"Accessories"]];
 
     _catHatPopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     _catHatPopup.controlSize = NSControlSizeSmall;
@@ -661,7 +652,6 @@ static const CGFloat kContentWidth = 296.0;
 
     _catEnableCheck.state = s.showCat ? NSControlStateValueOn : NSControlStateValueOff;
     _mainCatCheck.state = s.showCat ? NSControlStateValueOn : NSControlStateValueOff;
-    _catCoatControl.selectedSegment = MAX(0, MIN(4, (NSInteger)s.catCoat));
     [_catHatPopup selectItemAtIndex:MAX(0, MIN(2, (NSInteger)s.catHat))];
     NSInteger scarfPopupIdx = (s.catScarf == CatScarfNone) ? 0 : ((NSInteger)s.catScarf + 1);
     [_catScarfPopup selectItemAtIndex:MAX(0, MIN(3, scarfPopupIdx))];
@@ -747,7 +737,7 @@ static const CGFloat kContentWidth = 296.0;
 - (void)catSettingsChanged:(id)sender {
     SnowSettings *s = [SnowSettings shared];
     s.showCat = (_catEnableCheck.state == NSControlStateValueOn);
-    s.catCoat = (CatCoat)_catCoatControl.selectedSegment;
+    s.catCoat = CatCoatBengal;
     s.catHat = (CatHat)_catHatPopup.indexOfSelectedItem;
     NSInteger scarfSel = _catScarfPopup.indexOfSelectedItem;
     s.catScarf = (scarfSel == 0) ? CatScarfNone : (CatScarf)(scarfSel - 1);

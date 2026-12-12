@@ -39,7 +39,7 @@
         _garlandCustomB = [d objectForKey:@"snow_garlandCustomB"] ? [d doubleForKey:@"snow_garlandCustomB"] : 0.34;
 
         _showCat = [d objectForKey:@"snow_showCat"] ? [d boolForKey:@"snow_showCat"] : YES;
-        _catCoat = [d objectForKey:@"snow_catCoat"] ? (CatCoat)[d integerForKey:@"snow_catCoat"] : CatCoatBengal;
+        _catCoat = CatCoatBengal;
         _catHat = [d objectForKey:@"snow_catHat"] ? (CatHat)[d integerForKey:@"snow_catHat"] : CatHatNone;
         _catScarf = [d objectForKey:@"snow_catScarf"] ? (CatScarf)[d integerForKey:@"snow_catScarf"] : CatScarfRed;
         _catBehavior = [d objectForKey:@"snow_catBehavior"] ? (CatBehavior)[d integerForKey:@"snow_catBehavior"] : CatBehaviorAuto;
