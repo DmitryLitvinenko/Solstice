@@ -45,7 +45,6 @@
     NSTextField *_bulbSizeValue;
     NSSlider *_sagSlider;
     NSTextField *_sagValue;
-    NSButton *_treeCheck;
 
     // Cat tab
     NSButton *_catEnableCheck;
@@ -67,7 +66,7 @@
 static const CGFloat kContentWidth = 296.0;
 
 - (void)loadView {
-    NSView *root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 324, 452)];
+    NSView *root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 324, 438)];
     self.view = root;
 
     NSStackView *outer = [[NSStackView alloc] init];
@@ -120,7 +119,7 @@ static const CGFloat kContentWidth = 296.0;
     _tabContainer.translatesAutoresizingMaskIntoConstraints = NO;
     [outer addArrangedSubview:_tabContainer];
     [_tabContainer.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
-    [_tabContainer.heightAnchor constraintEqualToConstant:324].active = YES;
+    [_tabContainer.heightAnchor constraintEqualToConstant:310].active = YES;
 
     _tabViews = @[
         [self buildMainTab],
@@ -336,9 +335,6 @@ static const CGFloat kContentWidth = 296.0;
     [s addArrangedSubview:[self makeSliderRow:@"Brightness & Glow" min:0.3 max:1.5 slider:&_brightnessSlider valueLabel:&_brightnessValue]];
     [s addArrangedSubview:[self makeSliderRow:@"Bulb Size" min:0.7 max:1.5 slider:&_bulbSizeSlider valueLabel:&_bulbSizeValue]];
     [s addArrangedSubview:[self makeSliderRow:@"Droop (or Pull Cord)" min:0.3 max:2.5 slider:&_sagSlider valueLabel:&_sagValue]];
-
-    _treeCheck = [NSButton checkboxWithTitle:@"🎄 Christmas Tree" target:self action:@selector(settingsChanged:)];
-    [s addArrangedSubview:_treeCheck];
 
     NSButton *hangBtn = [NSButton buttonWithTitle:@"✋ Stretch / Hang" target:self action:@selector(hangGarlandClicked:)];
     hangBtn.bezelStyle = NSBezelStyleRounded;
@@ -562,7 +558,6 @@ static const CGFloat kContentWidth = 296.0;
     _brightnessSlider.doubleValue = s.garlandBrightness;
     _bulbSizeSlider.doubleValue = s.garlandBulbSize;
     _sagSlider.doubleValue = s.garlandSag;
-    _treeCheck.state = s.showTree ? NSControlStateValueOn : NSControlStateValueOff;
     _mainTreeCheck.state = s.showTree ? NSControlStateValueOn : NSControlStateValueOff;
 
     _catEnableCheck.state = s.showCat ? NSControlStateValueOn : NSControlStateValueOff;
@@ -683,8 +678,6 @@ static const CGFloat kContentWidth = 296.0;
     s.garlandBrightness = _brightnessSlider.doubleValue;
     s.garlandBulbSize = _bulbSizeSlider.doubleValue;
     s.garlandSag = _sagSlider.doubleValue;
-    s.showTree = (_treeCheck.state == NSControlStateValueOn);
-    _mainTreeCheck.state = s.showTree ? NSControlStateValueOn : NSControlStateValueOff;
     [s save];
     [[WinterAudioEngine shared] applySettings:s];
     [self updateValueLabels];
