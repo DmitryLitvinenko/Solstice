@@ -17,6 +17,9 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 @implementation SnowPlow
 @end
 
+@implementation SnowHelicopter
+@end
+
 @implementation Snowman
 @end
 
@@ -111,6 +114,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         _cat.ambientMoodTimer = 6.5;
 
         _plows = [NSMutableArray array];
+        _helicopters = [NSMutableArray array];
         _snowmen = [NSMutableArray array];
         _rollingBall = [[RollingSnowball alloc] init];
         _thrownBalls = [NSMutableArray array];
@@ -501,6 +505,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     [self clearSnowmenWithPhysics:physics burst:NO];
     [self clearCustomGarlands];
     [_plows removeAllObjects];
+    [_helicopters removeAllObjects];
     [_patricks removeAllObjects];
     [_treats removeAllObjects];
     [self resetSnowballGame];
@@ -745,31 +750,34 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     // 1. Shake snow off all upper app windows so it cascades down to the Dock & screen bottom with matching volume!
     [physics shakeUpperWindowsToBottom];
 
-    // 2. Launch a snowplow on the Dock (if present on this screen)
+    // 2. Fly a winter rescue helicopter in from off-screen to blow snow off the Dock with rotor downwash!
     SnowDrift *dockDrift = physics.windowDrifts[@(kDockWindowID)];
-    if (dockDrift && ![self hasPlowOnWindowID:kDockWindowID]) {
-        SnowPlow *p = [[SnowPlow alloc] init];
-        p.windowID = kDockWindowID;
-        p.dir = 1.0;
-        p.minX = dockDrift.originX;
-        p.maxX = dockDrift.originX + dockDrift.width;
-        p.offsetX = -32.0;
-        p.x = dockDrift.originX + p.offsetX;
-        p.baseY = dockDrift.baseY;
-        p.speed = 135.0;
-        p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([dockDrift maxCurrentHeight] - 12.0) / 80.0));
-        [_plows addObject:p];
+    if (dockDrift && _helicopters.count == 0) {
+        SnowHelicopter *h = [[SnowHelicopter alloc] init];
+        h.dir = 1.0;
+        h.x = -85.0;
+        h.cruiseY = MAX(65.0, dockDrift.baseY - 195.0);
+        h.hoverY = MAX(55.0, dockDrift.baseY - 76.0);
+        h.y = h.cruiseY;
+        h.dockMinX = dockDrift.originX;
+        h.dockMaxX = dockDrift.originX + dockDrift.width;
+        h.speed = 165.0;
+        h.rotorPhase = 0.0;
+        h.bobPhase = 0.0;
+        h.beaconPhase = 0.0;
+        h.downwashStrength = 0.0;
+        [_helicopters addObject:h];
     }
 
-    // 3. Always launch the main snowplow along the bottom of the screen!
+    // 3. Launch the snowplow cleanly from off-screen along the bottom of the screen!
     if (![self hasPlowOnWindowID:0]) {
         SnowPlow *p = [[SnowPlow alloc] init];
         p.windowID = 0;
         p.dir = 1.0;
         p.minX = 0.0;
         p.maxX = _bounds.width;
-        p.offsetX = -40.0;
-        p.x = -40.0;
+        p.offsetX = -45.0;
+        p.x = -45.0;
         p.baseY = _bounds.height;
         p.speed = 148.0;
         p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([physics.bottomDrift maxCurrentHeight] - 12.0) / 80.0));
@@ -1188,6 +1196,44 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 
         if (p.finished) {
             [_plows removeObjectAtIndex:(NSUInteger)i];
+        }
+    }
+
+    // 2.5. Update winter rescue helicopters sweeping over the Dock!
+    SnowDrift *dockDrift = physics.windowDrifts[@(kDockWindowID)];
+    for (NSInteger i = (NSInteger)_helicopters.count - 1; i >= 0; i--) {
+        SnowHelicopter *h = _helicopters[(NSUInteger)i];
+        h.rotorPhase += clampedDt * 42.0;
+        h.bobPhase += clampedDt * 4.5;
+        h.beaconPhase += clampedDt * 10.0;
+
+        if (dockDrift) {
+            h.dockMinX = dockDrift.originX;
+            h.dockMaxX = dockDrift.originX + dockDrift.width;
+            h.hoverY = MAX(55.0, dockDrift.baseY - 76.0);
+        }
+
+        BOOL overDockZone = (h.x >= h.dockMinX - 85.0 && h.x <= h.dockMaxX + 85.0);
+        CGFloat targetSpd = overDockZone ? 145.0 : 215.0;
+        h.speed += (targetSpd - h.speed) * MIN(1.0, clampedDt * 4.0);
+        h.x += h.dir * h.speed * clampedDt;
+
+        CGFloat goalY = overDockZone ? (h.hoverY + sin(h.bobPhase) * 3.5) : h.cruiseY;
+        h.y += (goalY - h.y) * MIN(1.0, clampedDt * 4.2);
+
+        CGFloat targetWash = (h.x >= h.dockMinX - 24.0 && h.x <= h.dockMaxX + 24.0) ? 1.0 : 0.0;
+        h.downwashStrength += (targetWash - h.downwashStrength) * MIN(1.0, clampedDt * 6.0);
+
+        if (dockDrift && h.downwashStrength > 0.30) {
+            [physics plowDrift:dockDrift atX:h.x width:58.0 direction:h.dir windowID:kDockWindowID];
+            if (_isPrimaryScreen && _cat.windowID == kDockWindowID && fabs(_cat.x - h.x) < 55.0 && _cat.bubbleTimer <= 0.1) {
+                _cat.bubbleText = @"Whoa! 🚁";
+                _cat.bubbleTimer = 1.6;
+            }
+        }
+
+        if ((h.dir > 0 && h.x > _bounds.width + 110.0) || (h.dir < 0 && h.x < -110.0)) {
+            [_helicopters removeObjectAtIndex:(NSUInteger)i];
         }
     }
 

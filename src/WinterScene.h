@@ -72,6 +72,22 @@ typedef NS_ENUM(NSInteger, CatState) {
 @property (nonatomic, assign) BOOL finished;
 @end
 
+@interface SnowHelicopter : NSObject
+@property (nonatomic, assign) CGFloat x;
+@property (nonatomic, assign) CGFloat y;
+@property (nonatomic, assign) CGFloat hoverY;
+@property (nonatomic, assign) CGFloat cruiseY;
+@property (nonatomic, assign) CGFloat dockMinX;
+@property (nonatomic, assign) CGFloat dockMaxX;
+@property (nonatomic, assign) CGFloat dir;
+@property (nonatomic, assign) CGFloat speed;
+@property (nonatomic, assign) CGFloat rotorPhase;
+@property (nonatomic, assign) CGFloat bobPhase;
+@property (nonatomic, assign) CGFloat beaconPhase;
+@property (nonatomic, assign) CGFloat downwashStrength;
+@property (nonatomic, assign) BOOL finished;
+@end
+
 @interface Snowman : NSObject
 @property (nonatomic, assign) NSInteger windowID; // 0 = screen bottom
 @property (nonatomic, assign) CGFloat offsetX;
@@ -216,6 +232,7 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 @property (nonatomic, assign) CGFloat treeSparkle;
 @property (nonatomic, strong, readonly) SnowCat *cat;
 @property (nonatomic, strong, readonly) NSMutableArray<SnowPlow *> *plows;
+@property (nonatomic, strong, readonly) NSMutableArray<SnowHelicopter *> *helicopters;
 @property (nonatomic, strong, readonly) NSMutableArray<Snowman *> *snowmen;
 @property (nonatomic, strong, readonly) RollingSnowball *rollingBall;
 @property (nonatomic, strong, readonly) NSMutableArray<ThrownSnowball *> *thrownBalls;

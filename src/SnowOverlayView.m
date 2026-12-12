@@ -231,6 +231,9 @@
     for (SnowPlow *p in _scene.plows) {
         r = CGRectUnion(r, CGRectMake(p.x - 120.0, p.baseY - 105.0, 240.0, 125.0));
     }
+    for (SnowHelicopter *h in _scene.helicopters) {
+        r = CGRectUnion(r, CGRectMake(h.x - 90.0, h.y - 45.0, 180.0, 155.0));
+    }
     for (PatrickDive *pat in _scene.patricks) {
         r = CGRectUnion(r, CGRectMake(pat.x - 65.0, pat.y - 65.0, 130.0, 130.0));
     }
@@ -802,6 +805,11 @@
             [self drawSnowPlow:plow inContext:ctx];
         }
         CGContextRestoreGState(ctx);
+    }
+
+    // Winter rescue helicopters blowing snow off the Dock!
+    for (SnowHelicopter *heli in _scene.helicopters) {
+        [self drawSnowHelicopter:heli inContext:ctx];
     }
 
     // Rolling snowball under cursor (sculpting mode)
@@ -1987,6 +1995,120 @@
 
         CGContextRestoreGState(ctx);
     }
+}
+
+#pragma mark - Winter Rescue Helicopter (Dock Snow Blower)
+
+- (void)drawSnowHelicopter:(SnowHelicopter *)h inContext:(CGContextRef)ctx {
+    CGContextSaveGState(ctx);
+    CGContextTranslateCTM(ctx, h.x, h.y);
+
+    // 1. Translucent rotor downwash gusts blowing snow down off the Dock!
+    if (h.downwashStrength > 0.05) {
+        CGFloat a = h.downwashStrength;
+        CGContextSetRGBStrokeColor(ctx, 0.86, 0.96, 1.0, 0.42 * a);
+        CGContextSetLineWidth(ctx, 1.6);
+        CGContextSetLineCap(ctx, kCGLineCapRound);
+        for (int g = -2; g <= 2; g++) {
+            CGFloat sway = sin(h.rotorPhase * 0.45 + g * 1.3) * 7.0;
+            CGFloat topX = g * 11.0;
+            CGFloat botX = g * 20.0 + sway;
+            CGFloat len = 54.0 + fabs((CGFloat)g) * 4.0;
+            CGContextMoveToPoint(ctx, topX, 16.0);
+            CGContextAddQuadCurveToPoint(ctx, (topX + botX) * 0.5 + sway * 0.6, 16.0 + len * 0.5, botX, 16.0 + len);
+        }
+        CGContextStrokePath(ctx);
+    }
+
+    // Flip horizontally if flying left, and tilt nose forward slightly for dynamic flight
+    CGContextScaleCTM(ctx, h.dir, 1.0);
+    CGContextRotateCTM(ctx, 0.11);
+
+    // 2. Landing skids & struts
+    CGContextSetRGBStrokeColor(ctx, 0.22, 0.26, 0.32, 1.0);
+    CGContextSetLineWidth(ctx, 2.2);
+    CGContextSetLineCap(ctx, kCGLineCapRound);
+    CGContextMoveToPoint(ctx, -18.0, 15.0);
+    CGContextAddLineToPoint(ctx, 20.0, 15.0);
+    CGContextAddQuadCurveToPoint(ctx, 25.0, 15.0, 27.0, 11.5);
+    CGContextMoveToPoint(ctx, -9.0, 8.0);  CGContextAddLineToPoint(ctx, -11.0, 15.0);
+    CGContextMoveToPoint(ctx, 9.0, 8.0);   CGContextAddLineToPoint(ctx, 11.0, 15.0);
+    CGContextStrokePath(ctx);
+
+    // 3. Tail boom & vertical stabilizer
+    CGMutablePathRef boom = CGPathCreateMutable();
+    CGPathMoveToPoint(boom, NULL, -12.0, -4.0);
+    CGPathAddLineToPoint(boom, NULL, -42.0, -7.5);
+    CGPathAddLineToPoint(boom, NULL, -42.0, -2.5);
+    CGPathAddLineToPoint(boom, NULL, -12.0, 3.5);
+    CGPathCloseSubpath(boom);
+    CGContextSetRGBFillColor(ctx, 0.86, 0.18, 0.18, 1.0);
+    CGContextAddPath(ctx, boom);
+    CGContextFillPath(ctx);
+    CGPathRelease(boom);
+
+    // Tail fin
+    CGMutablePathRef fin = CGPathCreateMutable();
+    CGPathMoveToPoint(fin, NULL, -38.0, -5.0);
+    CGPathAddLineToPoint(fin, NULL, -46.0, -17.0);
+    CGPathAddLineToPoint(fin, NULL, -40.0, -17.0);
+    CGPathAddLineToPoint(fin, NULL, -34.0, -5.0);
+    CGPathCloseSubpath(fin);
+    CGContextSetRGBFillColor(ctx, 0.96, 0.97, 0.99, 1.0);
+    CGContextAddPath(ctx, fin);
+    CGContextFillPath(ctx);
+    CGPathRelease(fin);
+
+    // Spinning mini tail rotor
+    CGFloat tailSpin = sin(h.rotorPhase * 1.4) * 7.5;
+    CGContextSetRGBStrokeColor(ctx, 0.88, 0.93, 0.98, 0.90);
+    CGContextSetLineWidth(ctx, 1.8);
+    CGContextMoveToPoint(ctx, -43.0, -11.0 - tailSpin);
+    CGContextAddLineToPoint(ctx, -43.0, -11.0 + tailSpin);
+    CGContextStrokePath(ctx);
+
+    // Blinking red/amber tail beacon
+    CGFloat beacon = 0.5 + 0.5 * sin(h.beaconPhase);
+    CGContextSetRGBFillColor(ctx, 1.0, 0.30, 0.20, 0.35 * beacon);
+    CGContextFillEllipseInRect(ctx, CGRectMake(-47.5, -21.5, 9.0, 9.0));
+    CGContextSetRGBFillColor(ctx, 1.0, 0.85, 0.28, 0.95);
+    CGContextFillEllipseInRect(ctx, CGRectMake(-44.5, -18.5, 3.0, 3.0));
+
+    // 4. Main fuselage (festive winter rescue red & crisp white stripe)
+    CGContextSetRGBFillColor(ctx, 0.88, 0.20, 0.20, 1.0);
+    CGContextFillEllipseInRect(ctx, CGRectMake(-18.0, -12.0, 42.0, 22.0));
+
+    // White rescue stripe along fuselage side
+    CGContextSetRGBFillColor(ctx, 0.98, 0.99, 1.0, 0.95);
+    CGContextFillRect(ctx, CGRectMake(-14.0, -1.0, 24.0, 4.0));
+
+    // Icy-blue glass cockpit canopy + specular glint
+    CGContextSetRGBFillColor(ctx, 0.52, 0.82, 0.98, 0.95);
+    CGContextFillEllipseInRect(ctx, CGRectMake(3.0, -10.5, 19.5, 14.5));
+    CGContextSetRGBFillColor(ctx, 0.88, 0.97, 1.0, 0.72);
+    CGContextFillEllipseInRect(ctx, CGRectMake(8.5, -8.5, 9.0, 4.5));
+
+    // 5. Top rotor mast & fast-spinning main rotor blades
+    CGContextSetRGBFillColor(ctx, 0.22, 0.26, 0.32, 1.0);
+    CGContextFillRect(ctx, CGRectMake(-2.0, -19.5, 4.0, 8.5));
+
+    // Blurred spinning rotor disc
+    CGContextSetRGBFillColor(ctx, 0.88, 0.94, 1.0, 0.24);
+    CGContextFillEllipseInRect(ctx, CGRectMake(-44.0, -21.8, 88.0, 4.6));
+
+    // Dynamic oscillating blades
+    CGFloat bladeSpan = 20.0 + fabs(sin(h.rotorPhase)) * 26.0;
+    CGContextSetRGBStrokeColor(ctx, 0.16, 0.20, 0.26, 0.95);
+    CGContextSetLineWidth(ctx, 2.6);
+    CGContextSetLineCap(ctx, kCGLineCapRound);
+    CGContextMoveToPoint(ctx, -bladeSpan, -19.5);
+    CGContextAddLineToPoint(ctx, bladeSpan, -19.5);
+    CGContextStrokePath(ctx);
+    // Rotor hub cap
+    CGContextSetRGBFillColor(ctx, 0.96, 0.78, 0.24, 1.0);
+    CGContextFillEllipseInRect(ctx, CGRectMake(-3.0, -21.5, 6.0, 4.0));
+
+    CGContextRestoreGState(ctx);
 }
 
 #pragma mark - Snowplow Truck
