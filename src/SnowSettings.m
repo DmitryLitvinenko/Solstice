@@ -86,7 +86,7 @@
         _flakeSize = 0.8;
         _wind = 0.05;
         _maxDriftHeight = 18.0;
-        _accumulateOnWindows = NO;
+        _accumulateOnWindows = YES;
         _accumulateOnBottom = YES;
         _showTree = NO;
         _showCat = NO;
