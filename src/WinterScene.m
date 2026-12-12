@@ -742,56 +742,36 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 #pragma mark - Snowplows
 
 - (void)launchPlowsWithPhysics:(SnowPhysics *)physics {
-    NSInteger launched = 0;
+    // 1. Shake snow off all upper app windows so it cascades down to the Dock & screen bottom with matching volume!
+    [physics shakeUpperWindowsToBottom];
 
-    for (NSNumber *idNum in physics.orderedWindowIDs) {
-        SnowDrift *drift = physics.windowDrifts[idNum];
-        if (!drift || [drift maxCurrentHeight] < 1.2) continue;
-        if ([self hasPlowOnWindowID:idNum.integerValue]) continue;
-
+    // 2. Launch a snowplow on the Dock (if present on this screen)
+    SnowDrift *dockDrift = physics.windowDrifts[@(kDockWindowID)];
+    if (dockDrift && ![self hasPlowOnWindowID:kDockWindowID]) {
         SnowPlow *p = [[SnowPlow alloc] init];
-        p.windowID = idNum.integerValue;
-        p.dir = (arc4random() & 1) ? 1.0 : -1.0;
-        p.minX = drift.originX;
-        p.maxX = drift.originX + drift.width;
-        p.offsetX = (p.dir > 0) ? -28.0 : (drift.width + 28.0);
-        p.x = drift.originX + p.offsetX;
-        p.baseY = drift.baseY;
-        p.speed = 130.0;
-        p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([drift maxCurrentHeight] - 12.0) / 80.0));
+        p.windowID = kDockWindowID;
+        p.dir = 1.0;
+        p.minX = dockDrift.originX;
+        p.maxX = dockDrift.originX + dockDrift.width;
+        p.offsetX = -32.0;
+        p.x = dockDrift.originX + p.offsetX;
+        p.baseY = dockDrift.baseY;
+        p.speed = 135.0;
+        p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([dockDrift maxCurrentHeight] - 12.0) / 80.0));
         [_plows addObject:p];
-        launched++;
     }
 
-    if (launched == 0 && physics.orderedWindowIDs.count > 0) {
-        NSNumber *firstID = physics.orderedWindowIDs.firstObject;
-        SnowDrift *drift = physics.windowDrifts[firstID];
-        if (drift && ![self hasPlowOnWindowID:firstID.integerValue]) {
-            SnowPlow *p = [[SnowPlow alloc] init];
-            p.windowID = firstID.integerValue;
-            p.dir = 1.0;
-            p.minX = drift.originX;
-            p.maxX = drift.originX + drift.width;
-            p.offsetX = -28.0;
-            p.x = drift.originX + p.offsetX;
-            p.baseY = drift.baseY;
-            p.speed = 135.0;
-            p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([drift maxCurrentHeight] - 12.0) / 80.0));
-            [_plows addObject:p];
-            launched++;
-        }
-    }
-
-    if (([physics.bottomDrift maxCurrentHeight] >= 1.2 || (launched == 0 && _isPrimaryScreen)) && ![self hasPlowOnWindowID:0]) {
+    // 3. Always launch the main snowplow along the bottom of the screen!
+    if (![self hasPlowOnWindowID:0]) {
         SnowPlow *p = [[SnowPlow alloc] init];
         p.windowID = 0;
         p.dir = 1.0;
         p.minX = 0.0;
         p.maxX = _bounds.width;
-        p.offsetX = -32.0;
-        p.x = -32.0;
+        p.offsetX = -40.0;
+        p.x = -40.0;
         p.baseY = _bounds.height;
-        p.speed = 155.0;
+        p.speed = 148.0;
         p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([physics.bottomDrift maxCurrentHeight] - 12.0) / 80.0));
         [_plows addObject:p];
     }

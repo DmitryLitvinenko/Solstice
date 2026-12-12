@@ -79,6 +79,7 @@ typedef struct {
                  hasMouse:(BOOL)hasMouse
                  settings:(SnowSettings *)settings;
 - (void)shakeAllSnow;
+- (void)shakeUpperWindowsToBottom;
 - (void)clearAllSnow;
 - (void)spawnClumpAt:(CGPoint)pos velocity:(CGVector)vel size:(CGFloat)size ignoreWindowID:(NSInteger)winID;
 - (CGFloat)plowDrift:(SnowDrift *)drift atX:(CGFloat)x width:(CGFloat)w direction:(CGFloat)dir windowID:(NSInteger)winID;

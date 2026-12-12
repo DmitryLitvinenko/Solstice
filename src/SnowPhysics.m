@@ -2,6 +2,8 @@
 #import <stdlib.h>
 #import <math.h>
 
+static const NSInteger kIgnoreUpperWindowsID = -7777;
+
 static inline CGFloat randUnit(void) {
     return (CGFloat)arc4random() / (CGFloat)UINT32_MAX;
 }
@@ -544,6 +546,30 @@ static const NSInteger kMaxClumps = 900;
     _urgentStaticDirty = YES;
 }
 
+- (void)shakeUpperWindowsToBottom {
+    __weak typeof(self) weakSelf = self;
+    void (^addFallingClump)(SnowFlake) = ^(SnowFlake c) {
+        c.ignoreWindowID = kIgnoreUpperWindowsID;
+        c.ignoreTimer = 4.0;
+        // Fall cleanly downward to Dock & screen bottom with matching snow volume
+        c.vy = MAX(55.0, fabs(c.vy) + randRange(25.0, 75.0));
+        [weakSelf appendFlake:c];
+    };
+
+    BOOL anyShaken = NO;
+    for (NSNumber *idNum in _windowDrifts) {
+        if (idNum.integerValue == kDockWindowID) continue; // Dock is plowed directly by the bottom snowplow!
+        SnowDrift *drift = _windowDrifts[idNum];
+        if (!drift || [drift maxCurrentHeight] < 0.8) continue;
+        [drift shedFraction:1.0 velocity:CGVectorMake(randRange(-28, 28), 45) windowID:kIgnoreUpperWindowsID onClump:addFallingClump];
+        anyShaken = YES;
+    }
+    if (anyShaken) {
+        _driftVersion++;
+        _urgentStaticDirty = YES;
+    }
+}
+
 - (void)clearAllSnow {
     for (SnowDrift *drift in _windowDrifts.allValues) {
         [drift clear];
@@ -931,6 +957,7 @@ static const NSInteger kMaxClumps = 900;
             for (NSInteger w = 0; w < cachedCount; w++) {
                 NSInteger winID = cachedWinIDs[w];
                 if (f.ignoreWindowID == winID) continue;
+                if (f.ignoreWindowID == kIgnoreUpperWindowsID && winID != kDockWindowID) continue;
                 if (f.x >= cachedMinX[w] && f.x <= cachedMaxX[w]) {
                     CGFloat baseY = cachedBaseY[w];
                     if (prevY > baseY + 4.0 || f.y > baseY + 22.0) continue;
