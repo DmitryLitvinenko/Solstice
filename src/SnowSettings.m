@@ -70,6 +70,8 @@
     _showCornerFrost = NO;
     _catLaserActive = NO;
     _showSquidward = NO;
+    _catCoat = CatCoatBengal;
+    _catHat = CatHatNone;
     _catBehavior = CatBehaviorAuto;
     _audioMode = AudioModeOff;
     [self save];
