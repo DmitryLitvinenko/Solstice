@@ -378,6 +378,8 @@ static NSString *const kSnowShaderSource = @""
         layer.opaque = NO;
         layer.backgroundColor = [NSColor clearColor].CGColor;
         layer.presentsWithTransaction = NO;
+        layer.displaySyncEnabled = NO; // CADisplayLink already vsync-paces frames; prevents cross-monitor nextDrawable stalls!
+        layer.maximumDrawableCount = 2;
         layer.allowsNextDrawableTimeout = YES;
     }
     _metalLayer = layer;
