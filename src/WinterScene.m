@@ -2090,6 +2090,29 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         _hasCatLastMouse = NO;
     }
 
+    // Leap cleanly over approaching snowplows on the same window / dock / bottom!
+    if (_plows.count > 0 &&
+        c.state != CatStatePouncing &&
+        c.state != CatStateJumpingToLedge &&
+        c.state != CatStateCarried) {
+        for (SnowPlow *p in _plows) {
+            if (p.finished) continue;
+            BOOL sameLedge = (p.windowID == c.windowID) || (fabs(p.baseY - surfaceY) < 30.0);
+            if (!sameLedge) continue;
+            CGFloat ahead = (c.x - p.x) * p.dir;
+            if (ahead > -22.0 && ahead < 84.0) {
+                c.dir = -p.dir; // face the oncoming plow and vault over it
+                c.state = CatStatePouncing;
+                c.vy = -275.0;  // ~82px arc height cleanly clears roof + beacon + blade
+                c.stateTimer = 1.25;
+                c.bubbleText = @"Hop! 🚜";
+                c.bubbleTimer = 1.4;
+                [self burstSnowAt:CGPointMake(c.x, c.y - 3.0) count:7 physics:physics windowID:c.windowID];
+                break;
+            }
+        }
+    }
+
     c.stateTimer -= dt;
 
     if (c.state == CatStatePouncing) {
