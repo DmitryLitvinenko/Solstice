@@ -755,7 +755,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     if (dockDrift && _helicopters.count == 0) {
         SnowHelicopter *h = [[SnowHelicopter alloc] init];
         h.dir = 1.0;
-        h.x = -85.0;
+        h.x = -165.0;
         h.cruiseY = MAX(65.0, dockDrift.baseY - 195.0);
         h.hoverY = MAX(55.0, dockDrift.baseY - 76.0);
         h.y = h.cruiseY;
@@ -1225,14 +1225,26 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         h.downwashStrength += (targetWash - h.downwashStrength) * MIN(1.0, clampedDt * 6.0);
 
         if (dockDrift && h.downwashStrength > 0.30) {
-            [physics plowDrift:dockDrift atX:h.x width:68.0 direction:h.dir windowID:kDockWindowID];
-            if (_isPrimaryScreen && _cat.windowID == kDockWindowID && fabs(_cat.x - h.x) < 65.0 && _cat.bubbleTimer <= 0.1) {
-                _cat.bubbleText = @"Ho ho! 🎅";
-                _cat.bubbleTimer = 1.8;
+            [physics plowDrift:dockDrift atX:h.x width:72.0 direction:h.dir windowID:kDockWindowID];
+            // Blow the desktop cat off the Dock down to the bottom of the screen (even if sleeping!)
+            if (_isPrimaryScreen &&
+                _cat.windowID == kDockWindowID &&
+                _cat.state != CatStatePouncing &&
+                _cat.state != CatStateJumpingToLedge &&
+                _cat.state != CatStateCarried &&
+                fabs(_cat.x - h.x) < 62.0) {
+                _cat.windowID = 0; // Target surface becomes the bottom of the screen!
+                _cat.dir = h.dir;
+                _cat.state = CatStatePouncing;
+                _cat.vy = -125.0; // Lifted slightly by the sleigh breeze, then drops softly to the bottom
+                _cat.stateTimer = 1.4;
+                _cat.bubbleText = @"Whoa! 💨🎅";
+                _cat.bubbleTimer = 2.0;
+                [self burstSnowAt:CGPointMake(_cat.x, _cat.y - 4.0) count:10 physics:physics windowID:kDockWindowID];
             }
         }
 
-        if ((h.dir > 0 && h.x > _bounds.width + 150.0) || (h.dir < 0 && h.x < -150.0)) {
+        if ((h.dir > 0 && h.x > _bounds.width + 190.0) || (h.dir < 0 && h.x < -190.0)) {
             [_helicopters removeObjectAtIndex:(NSUInteger)i];
         }
     }

@@ -232,7 +232,7 @@
         r = CGRectUnion(r, CGRectMake(p.x - 120.0, p.baseY - 105.0, 240.0, 125.0));
     }
     for (SnowHelicopter *h in _scene.helicopters) {
-        r = CGRectUnion(r, CGRectMake(h.x - 135.0, h.y - 55.0, 270.0, 165.0));
+        r = CGRectUnion(r, CGRectMake(h.x - 145.0, h.y - 60.0, 345.0, 175.0));
     }
     for (PatrickDive *pat in _scene.patricks) {
         r = CGRectUnion(r, CGRectMake(pat.x - 65.0, pat.y - 65.0, 130.0, 130.0));
@@ -2216,18 +2216,48 @@
     CGContextStrokePath(ctx);
     CGPathRelease(sleigh);
 
-    // 6. Golden reins connecting Santa to both reindeer!
-    CGContextSetRGBStrokeColor(ctx, 1.0, 0.84, 0.30, 0.85);
-    CGContextSetLineWidth(ctx, 1.2);
+    // 5.5. Twinkling Christmas fairy-light garland draped along Santa's sleigh!
+    CGContextSetRGBStrokeColor(ctx, 0.16, 0.32, 0.18, 0.90);
+    CGContextSetLineWidth(ctx, 1.4);
+    CGContextMoveToPoint(ctx, -37.0, -4.0);
+    CGContextAddQuadCurveToPoint(ctx, -14.0, 7.5, 9.0, -3.0);
+    CGContextStrokePath(ctx);
+    static const CGFloat sleighBulbs[6][3] = {
+        {1.0, 0.32, 0.32}, {1.0, 0.86, 0.24}, {0.32, 0.94, 0.56},
+        {0.38, 0.82, 1.0}, {1.0, 0.50, 0.84}, {1.0, 0.84, 0.28}
+    };
+    for (int b = 0; b < 6; b++) {
+        CGFloat u = ((CGFloat)b + 0.5) / 6.0;
+        CGFloat inv = 1.0 - u;
+        CGFloat bx = inv * inv * (-37.0) + 2.0 * inv * u * (-14.0) + u * u * 9.0;
+        CGFloat by = inv * inv * (-4.0)  + 2.0 * inv * u * (7.5)   + u * u * (-3.0) + 1.5;
+        CGFloat pulse = 0.55 + 0.45 * sin(h.beaconPhase * 0.9 + b * 1.3);
+        const CGFloat *c = sleighBulbs[b];
+        CGContextSetRGBFillColor(ctx, c[0], c[1], c[2], 0.36 * pulse);
+        CGContextFillEllipseInRect(ctx, CGRectMake(bx - 4.4, by - 4.4, 8.8, 8.8));
+        CGContextSetRGBFillColor(ctx, c[0], c[1], c[2], 0.98);
+        CGContextFillEllipseInRect(ctx, CGRectMake(bx - 1.9, by - 1.9, 3.8, 3.8));
+    }
+
+    // 6. Golden reins connecting Santa to the full 4-reindeer team!
+    CGContextSetRGBStrokeColor(ctx, 1.0, 0.84, 0.30, 0.82);
+    CGContextSetLineWidth(ctx, 1.15);
+    // Upper rein line (far pair)
     CGContextMoveToPoint(ctx, 2.0, -12.5 + wave);
-    CGContextAddQuadCurveToPoint(ctx, 22.0, -2.0, 44.0, -4.0);
-    CGContextAddQuadCurveToPoint(ctx, 64.0, -1.0, 82.0, -4.0);
+    CGContextAddQuadCurveToPoint(ctx, 22.0, -7.0, 42.0, -9.0);
+    CGContextAddQuadCurveToPoint(ctx, 70.0, -6.0, 96.0, -11.0);
+    // Lower rein line (near pair + Rudolph)
+    CGContextMoveToPoint(ctx, 2.0, -11.5 + wave);
+    CGContextAddQuadCurveToPoint(ctx, 26.0, -1.0, 52.0, -2.0);
+    CGContextAddQuadCurveToPoint(ctx, 84.0, 1.0, 114.0, -4.0);
     CGContextStrokePath(ctx);
 
-    // 7. Two galloping reindeer out in front (Lead = Rudolph with glowing red nose!)
+    // 7. Team of 4 galloping reindeer in staggered 2x2 formation (Lead = Rudolph with glowing red nose!)
     CGFloat gallop = h.rotorPhase * 0.34;
-    [self drawReindeerAtX:42.0 y:-1.0 gallop:gallop rudolph:NO inContext:ctx];
-    [self drawReindeerAtX:78.0 y:-3.0 gallop:(gallop + 1.2) rudolph:YES inContext:ctx];
+    [self drawReindeerAtX:40.0  y:-6.5 gallop:(gallop + 0.5) rudolph:NO  inContext:ctx];
+    [self drawReindeerAtX:54.0  y:1.5  gallop:gallop         rudolph:NO  inContext:ctx];
+    [self drawReindeerAtX:96.0  y:-8.5 gallop:(gallop + 1.8) rudolph:NO  inContext:ctx];
+    [self drawReindeerAtX:114.0 y:-1.0 gallop:(gallop + 1.1) rudolph:YES inContext:ctx];
 
     CGContextRestoreGState(ctx);
 }
