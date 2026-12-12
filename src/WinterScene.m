@@ -1225,14 +1225,14 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         h.downwashStrength += (targetWash - h.downwashStrength) * MIN(1.0, clampedDt * 6.0);
 
         if (dockDrift && h.downwashStrength > 0.30) {
-            [physics plowDrift:dockDrift atX:h.x width:58.0 direction:h.dir windowID:kDockWindowID];
-            if (_isPrimaryScreen && _cat.windowID == kDockWindowID && fabs(_cat.x - h.x) < 55.0 && _cat.bubbleTimer <= 0.1) {
-                _cat.bubbleText = @"Whoa! 🚁";
-                _cat.bubbleTimer = 1.6;
+            [physics plowDrift:dockDrift atX:h.x width:68.0 direction:h.dir windowID:kDockWindowID];
+            if (_isPrimaryScreen && _cat.windowID == kDockWindowID && fabs(_cat.x - h.x) < 65.0 && _cat.bubbleTimer <= 0.1) {
+                _cat.bubbleText = @"Ho ho! 🎅";
+                _cat.bubbleTimer = 1.8;
             }
         }
 
-        if ((h.dir > 0 && h.x > _bounds.width + 110.0) || (h.dir < 0 && h.x < -110.0)) {
+        if ((h.dir > 0 && h.x > _bounds.width + 150.0) || (h.dir < 0 && h.x < -150.0)) {
             [_helicopters removeObjectAtIndex:(NSUInteger)i];
         }
     }

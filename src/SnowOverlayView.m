@@ -232,7 +232,7 @@
         r = CGRectUnion(r, CGRectMake(p.x - 120.0, p.baseY - 105.0, 240.0, 125.0));
     }
     for (SnowHelicopter *h in _scene.helicopters) {
-        r = CGRectUnion(r, CGRectMake(h.x - 90.0, h.y - 45.0, 180.0, 155.0));
+        r = CGRectUnion(r, CGRectMake(h.x - 135.0, h.y - 55.0, 270.0, 165.0));
     }
     for (PatrickDive *pat in _scene.patricks) {
         r = CGRectUnion(r, CGRectMake(pat.x - 65.0, pat.y - 65.0, 130.0, 130.0));
@@ -807,9 +807,9 @@
         CGContextRestoreGState(ctx);
     }
 
-    // Winter rescue helicopters blowing snow off the Dock!
-    for (SnowHelicopter *heli in _scene.helicopters) {
-        [self drawSnowHelicopter:heli inContext:ctx];
+    // Santa's sleigh & galloping reindeer swooping over the Dock to blow snow away!
+    for (SnowHelicopter *sleigh in _scene.helicopters) {
+        [self drawSantaSleigh:sleigh inContext:ctx];
     }
 
     // Rolling snowball under cursor (sculpting mode)
@@ -1997,116 +1997,202 @@
     }
 }
 
-#pragma mark - Winter Rescue Helicopter (Dock Snow Blower)
+#pragma mark - Santa's Sleigh & Reindeer (Dock Snow Sweeper)
 
-- (void)drawSnowHelicopter:(SnowHelicopter *)h inContext:(CGContextRef)ctx {
+- (void)drawReindeerAtX:(CGFloat)rx y:(CGFloat)ry gallop:(CGFloat)phase rudolph:(BOOL)isRudolph inContext:(CGContextRef)ctx {
+    CGContextSaveGState(ctx);
+    CGContextTranslateCTM(ctx, rx, ry + sin(phase) * 2.5);
+
+    CGFloat legSwing = sin(phase) * 6.5;
+
+    // Legs (galloping stride)
+    CGContextSetRGBStrokeColor(ctx, 0.44, 0.27, 0.14, 1.0);
+    CGContextSetLineWidth(ctx, 2.2);
+    CGContextSetLineCap(ctx, kCGLineCapRound);
+    // Back legs
+    CGContextMoveToPoint(ctx, -7.0, 3.0); CGContextAddLineToPoint(ctx, -11.0 - legSwing, 12.5);
+    CGContextMoveToPoint(ctx, -4.5, 3.5); CGContextAddLineToPoint(ctx, -6.5 + legSwing * 0.6, 12.5);
+    // Front legs
+    CGContextMoveToPoint(ctx, 6.0, 3.0);  CGContextAddLineToPoint(ctx, 11.0 + legSwing, 11.5);
+    CGContextMoveToPoint(ctx, 4.0, 3.5);  CGContextAddLineToPoint(ctx, 7.5 - legSwing * 0.6, 12.0);
+    CGContextStrokePath(ctx);
+
+    // Warm brown reindeer body
+    CGContextSetRGBFillColor(ctx, 0.56, 0.36, 0.19, 1.0);
+    CGContextFillEllipseInRect(ctx, CGRectMake(-11.0, -5.0, 21.0, 10.5));
+    // Soft cream belly & fluffy tail
+    CGContextSetRGBFillColor(ctx, 0.88, 0.80, 0.68, 0.92);
+    CGContextFillEllipseInRect(ctx, CGRectMake(-6.0, 1.0, 11.0, 4.2));
+    CGContextFillEllipseInRect(ctx, CGRectMake(-13.5, -4.5, 4.5, 3.5));
+
+    // Neck & head
+    CGContextSetRGBFillColor(ctx, 0.56, 0.36, 0.19, 1.0);
+    CGMutablePathRef neck = CGPathCreateMutable();
+    CGPathMoveToPoint(neck, NULL, 5.0, -2.0);
+    CGPathAddLineToPoint(neck, NULL, 10.5, -11.5);
+    CGPathAddLineToPoint(neck, NULL, 15.0, -9.5);
+    CGPathAddLineToPoint(neck, NULL, 9.5, 1.0);
+    CGPathCloseSubpath(neck);
+    CGContextAddPath(ctx, neck); CGContextFillPath(ctx); CGPathRelease(neck);
+    CGContextFillEllipseInRect(ctx, CGRectMake(9.5, -14.5, 10.5, 7.2));
+
+    // Festive red & gold harness collar
+    CGContextSetRGBStrokeColor(ctx, 0.88, 0.16, 0.18, 1.0);
+    CGContextSetLineWidth(ctx, 2.2);
+    CGContextMoveToPoint(ctx, 6.5, -5.5);
+    CGContextAddLineToPoint(ctx, 9.5, 1.5);
+    CGContextStrokePath(ctx);
+    CGContextSetRGBFillColor(ctx, 1.0, 0.84, 0.24, 1.0);
+    CGContextFillEllipseInRect(ctx, CGRectMake(7.8, -1.2, 2.8, 2.8));
+
+    // Branching antlers
+    CGContextSetRGBStrokeColor(ctx, 0.36, 0.22, 0.12, 1.0);
+    CGContextSetLineWidth(ctx, 1.3);
+    CGContextMoveToPoint(ctx, 12.0, -13.5); CGContextAddLineToPoint(ctx, 10.0, -21.0);
+    CGContextMoveToPoint(ctx, 11.0, -17.5); CGContextAddLineToPoint(ctx, 14.5, -20.0);
+    CGContextMoveToPoint(ctx, 10.6, -19.0); CGContextAddLineToPoint(ctx, 7.5, -20.5);
+    CGContextStrokePath(ctx);
+
+    // Eye
+    CGContextSetRGBFillColor(ctx, 0.10, 0.08, 0.08, 1.0);
+    CGContextFillEllipseInRect(ctx, CGRectMake(14.0, -12.6, 1.8, 1.8));
+
+    // Nose (Rudolph glows bright festive red!)
+    if (isRudolph) {
+        CGContextSetRGBFillColor(ctx, 1.0, 0.20, 0.18, 0.38);
+        CGContextFillEllipseInRect(ctx, CGRectMake(16.0, -14.8, 9.0, 9.0));
+        CGContextSetRGBFillColor(ctx, 1.0, 0.22, 0.20, 1.0);
+        CGContextFillEllipseInRect(ctx, CGRectMake(18.5, -12.3, 4.0, 4.0));
+    } else {
+        CGContextSetRGBFillColor(ctx, 0.16, 0.10, 0.08, 1.0);
+        CGContextFillEllipseInRect(ctx, CGRectMake(18.8, -11.8, 2.6, 2.4));
+    }
+
+    CGContextRestoreGState(ctx);
+}
+
+- (void)drawSantaSleigh:(SnowHelicopter *)h inContext:(CGContextRef)ctx {
     CGContextSaveGState(ctx);
     CGContextTranslateCTM(ctx, h.x, h.y);
 
-    // 1. Translucent rotor downwash gusts blowing snow down off the Dock!
+    // 1. Magical icy-gold wind gusts & sparkling stardust blowing snow off the Dock!
     if (h.downwashStrength > 0.05) {
         CGFloat a = h.downwashStrength;
-        CGContextSetRGBStrokeColor(ctx, 0.86, 0.96, 1.0, 0.42 * a);
+        CGContextSetRGBStrokeColor(ctx, 0.88, 0.96, 1.0, 0.45 * a);
         CGContextSetLineWidth(ctx, 1.6);
         CGContextSetLineCap(ctx, kCGLineCapRound);
         for (int g = -2; g <= 2; g++) {
-            CGFloat sway = sin(h.rotorPhase * 0.45 + g * 1.3) * 7.0;
-            CGFloat topX = g * 11.0;
-            CGFloat botX = g * 20.0 + sway;
-            CGFloat len = 54.0 + fabs((CGFloat)g) * 4.0;
-            CGContextMoveToPoint(ctx, topX, 16.0);
-            CGContextAddQuadCurveToPoint(ctx, (topX + botX) * 0.5 + sway * 0.6, 16.0 + len * 0.5, botX, 16.0 + len);
+            CGFloat sway = sin(h.rotorPhase * 0.35 + g * 1.4) * 8.0;
+            CGFloat topX = g * 16.0;
+            CGFloat botX = g * 24.0 - h.dir * 16.0 + sway;
+            CGFloat len = 52.0 + fabs((CGFloat)g) * 4.0;
+            CGContextMoveToPoint(ctx, topX, 14.0);
+            CGContextAddQuadCurveToPoint(ctx, (topX + botX) * 0.5 + sway * 0.5, 14.0 + len * 0.5, botX, 14.0 + len);
         }
         CGContextStrokePath(ctx);
     }
 
-    // Flip horizontally if flying left, and tilt nose forward slightly for dynamic flight
+    // Flip horizontally if flying left, subtle festive bobbing tilt
     CGContextScaleCTM(ctx, h.dir, 1.0);
-    CGContextRotateCTM(ctx, 0.11);
+    CGContextRotateCTM(ctx, sin(h.bobPhase) * 0.05);
 
-    // 2. Landing skids & struts
-    CGContextSetRGBStrokeColor(ctx, 0.22, 0.26, 0.32, 1.0);
-    CGContextSetLineWidth(ctx, 2.2);
-    CGContextSetLineCap(ctx, kCGLineCapRound);
-    CGContextMoveToPoint(ctx, -18.0, 15.0);
-    CGContextAddLineToPoint(ctx, 20.0, 15.0);
-    CGContextAddQuadCurveToPoint(ctx, 25.0, 15.0, 27.0, 11.5);
-    CGContextMoveToPoint(ctx, -9.0, 8.0);  CGContextAddLineToPoint(ctx, -11.0, 15.0);
-    CGContextMoveToPoint(ctx, 9.0, 8.0);   CGContextAddLineToPoint(ctx, 11.0, 15.0);
-    CGContextStrokePath(ctx);
+    // Sparkling golden stardust trail behind the sleigh
+    for (int s = 0; s < 7; s++) {
+        CGFloat tx = -42.0 - s * 10.5;
+        CGFloat ty = 2.0 + sin(h.bobPhase * 1.8 + s * 1.1) * 7.5;
+        CGFloat sa = MAX(0.0, 0.85 - s * 0.11);
+        CGFloat sr = (s % 2 == 0) ? 2.4 : 1.7;
+        CGContextSetRGBFillColor(ctx, 1.0, 0.88, 0.36, sa);
+        CGContextFillEllipseInRect(ctx, CGRectMake(tx - sr, ty - sr, sr * 2.0, sr * 2.0));
+    }
 
-    // 3. Tail boom & vertical stabilizer
-    CGMutablePathRef boom = CGPathCreateMutable();
-    CGPathMoveToPoint(boom, NULL, -12.0, -4.0);
-    CGPathAddLineToPoint(boom, NULL, -42.0, -7.5);
-    CGPathAddLineToPoint(boom, NULL, -42.0, -2.5);
-    CGPathAddLineToPoint(boom, NULL, -12.0, 3.5);
-    CGPathCloseSubpath(boom);
-    CGContextSetRGBFillColor(ctx, 0.86, 0.18, 0.18, 1.0);
-    CGContextAddPath(ctx, boom);
-    CGContextFillPath(ctx);
-    CGPathRelease(boom);
-
-    // Tail fin
-    CGMutablePathRef fin = CGPathCreateMutable();
-    CGPathMoveToPoint(fin, NULL, -38.0, -5.0);
-    CGPathAddLineToPoint(fin, NULL, -46.0, -17.0);
-    CGPathAddLineToPoint(fin, NULL, -40.0, -17.0);
-    CGPathAddLineToPoint(fin, NULL, -34.0, -5.0);
-    CGPathCloseSubpath(fin);
-    CGContextSetRGBFillColor(ctx, 0.96, 0.97, 0.99, 1.0);
-    CGContextAddPath(ctx, fin);
-    CGContextFillPath(ctx);
-    CGPathRelease(fin);
-
-    // Spinning mini tail rotor
-    CGFloat tailSpin = sin(h.rotorPhase * 1.4) * 7.5;
-    CGContextSetRGBStrokeColor(ctx, 0.88, 0.93, 0.98, 0.90);
-    CGContextSetLineWidth(ctx, 1.8);
-    CGContextMoveToPoint(ctx, -43.0, -11.0 - tailSpin);
-    CGContextAddLineToPoint(ctx, -43.0, -11.0 + tailSpin);
-    CGContextStrokePath(ctx);
-
-    // Blinking red/amber tail beacon
-    CGFloat beacon = 0.5 + 0.5 * sin(h.beaconPhase);
-    CGContextSetRGBFillColor(ctx, 1.0, 0.30, 0.20, 0.35 * beacon);
-    CGContextFillEllipseInRect(ctx, CGRectMake(-47.5, -21.5, 9.0, 9.0));
-    CGContextSetRGBFillColor(ctx, 1.0, 0.85, 0.28, 0.95);
-    CGContextFillEllipseInRect(ctx, CGRectMake(-44.5, -18.5, 3.0, 3.0));
-
-    // 4. Main fuselage (festive winter rescue red & crisp white stripe)
-    CGContextSetRGBFillColor(ctx, 0.88, 0.20, 0.20, 1.0);
-    CGContextFillEllipseInRect(ctx, CGRectMake(-18.0, -12.0, 42.0, 22.0));
-
-    // White rescue stripe along fuselage side
-    CGContextSetRGBFillColor(ctx, 0.98, 0.99, 1.0, 0.95);
-    CGContextFillRect(ctx, CGRectMake(-14.0, -1.0, 24.0, 4.0));
-
-    // Icy-blue glass cockpit canopy + specular glint
-    CGContextSetRGBFillColor(ctx, 0.52, 0.82, 0.98, 0.95);
-    CGContextFillEllipseInRect(ctx, CGRectMake(3.0, -10.5, 19.5, 14.5));
-    CGContextSetRGBFillColor(ctx, 0.88, 0.97, 1.0, 0.72);
-    CGContextFillEllipseInRect(ctx, CGRectMake(8.5, -8.5, 9.0, 4.5));
-
-    // 5. Top rotor mast & fast-spinning main rotor blades
-    CGContextSetRGBFillColor(ctx, 0.22, 0.26, 0.32, 1.0);
-    CGContextFillRect(ctx, CGRectMake(-2.0, -19.5, 4.0, 8.5));
-
-    // Blurred spinning rotor disc
-    CGContextSetRGBFillColor(ctx, 0.88, 0.94, 1.0, 0.24);
-    CGContextFillEllipseInRect(ctx, CGRectMake(-44.0, -21.8, 88.0, 4.6));
-
-    // Dynamic oscillating blades
-    CGFloat bladeSpan = 20.0 + fabs(sin(h.rotorPhase)) * 26.0;
-    CGContextSetRGBStrokeColor(ctx, 0.16, 0.20, 0.26, 0.95);
+    // 2. Golden sleigh runners with classic curled front tip
+    CGContextSetRGBStrokeColor(ctx, 0.96, 0.78, 0.24, 1.0);
     CGContextSetLineWidth(ctx, 2.6);
     CGContextSetLineCap(ctx, kCGLineCapRound);
-    CGContextMoveToPoint(ctx, -bladeSpan, -19.5);
-    CGContextAddLineToPoint(ctx, bladeSpan, -19.5);
+    CGContextMoveToPoint(ctx, -40.0, 14.0);
+    CGContextAddLineToPoint(ctx, 4.0, 14.0);
+    CGContextAddQuadCurveToPoint(ctx, 14.0, 14.0, 15.0, 5.0);
+    CGContextMoveToPoint(ctx, -30.0, 6.0); CGContextAddLineToPoint(ctx, -30.0, 14.0);
+    CGContextMoveToPoint(ctx, -8.0, 6.0);  CGContextAddLineToPoint(ctx, -8.0, 14.0);
     CGContextStrokePath(ctx);
-    // Rotor hub cap
-    CGContextSetRGBFillColor(ctx, 0.96, 0.78, 0.24, 1.0);
-    CGContextFillEllipseInRect(ctx, CGRectMake(-3.0, -21.5, 6.0, 4.0));
+
+    // 3. Overflowing gift sack in the back of the sleigh
+    CGContextSetRGBFillColor(ctx, 0.58, 0.36, 0.18, 1.0);
+    CGContextFillEllipseInRect(ctx, CGRectMake(-38.0, -15.0, 19.0, 18.0));
+    // Peeking colorful wrapped gifts!
+    CGContextSetRGBFillColor(ctx, 0.24, 0.78, 0.48, 1.0);
+    CGContextFillRect(ctx, CGRectMake(-35.0, -18.5, 7.0, 6.5));
+    CGContextSetRGBFillColor(ctx, 1.0, 0.84, 0.26, 1.0);
+    CGContextFillRect(ctx, CGRectMake(-32.2, -18.5, 1.5, 6.5));
+    CGContextSetRGBFillColor(ctx, 0.34, 0.68, 1.0, 1.0);
+    CGContextFillRect(ctx, CGRectMake(-27.0, -17.0, 6.5, 6.0));
+
+    // 4. Santa Claus sitting in the sleigh!
+    // Red coat torso
+    CGContextSetRGBFillColor(ctx, 0.88, 0.14, 0.16, 1.0);
+    CGContextFillEllipseInRect(ctx, CGRectMake(-19.0, -14.0, 16.0, 17.0));
+    // Santa's rosy face
+    CGContextSetRGBFillColor(ctx, 1.0, 0.84, 0.74, 1.0);
+    CGContextFillEllipseInRect(ctx, CGRectMake(-14.5, -23.0, 10.5, 10.5));
+    // Fluffy white beard
+    CGContextSetRGBFillColor(ctx, 0.98, 0.99, 1.0, 1.0);
+    CGContextFillEllipseInRect(ctx, CGRectMake(-13.0, -16.5, 10.5, 8.5));
+    // Eye
+    CGContextSetRGBFillColor(ctx, 0.12, 0.12, 0.14, 1.0);
+    CGContextFillEllipseInRect(ctx, CGRectMake(-7.5, -19.8, 1.8, 1.8));
+    // Red Santa hat with white fur brim & pom-pom
+    CGMutablePathRef hat = CGPathCreateMutable();
+    CGPathMoveToPoint(hat, NULL, -15.5, -21.5);
+    CGPathAddLineToPoint(hat, NULL, -4.5, -21.5);
+    CGPathAddLineToPoint(hat, NULL, -16.5, -30.5);
+    CGPathCloseSubpath(hat);
+    CGContextSetRGBFillColor(ctx, 0.90, 0.14, 0.16, 1.0);
+    CGContextAddPath(ctx, hat); CGContextFillPath(ctx); CGPathRelease(hat);
+    CGContextSetRGBFillColor(ctx, 0.98, 0.99, 1.0, 1.0);
+    CGContextFillEllipseInRect(ctx, CGRectMake(-16.0, -23.0, 12.0, 3.6));
+    CGContextFillEllipseInRect(ctx, CGRectMake(-19.0, -32.2, 4.5, 4.5));
+    // Waving red arm holding reins!
+    CGFloat wave = sin(h.bobPhase * 2.2) * 3.5;
+    CGContextSetRGBStrokeColor(ctx, 0.90, 0.14, 0.16, 1.0);
+    CGContextSetLineWidth(ctx, 3.4);
+    CGContextMoveToPoint(ctx, -7.0, -9.0);
+    CGContextAddLineToPoint(ctx, 2.0, -13.0 + wave);
+    CGContextStrokePath(ctx);
+    CGContextSetRGBFillColor(ctx, 0.98, 0.99, 1.0, 1.0);
+    CGContextFillEllipseInRect(ctx, CGRectMake(0.5, -15.2 + wave, 4.2, 4.2));
+
+    // 5. Ornate crimson sleigh body with golden trim
+    CGMutablePathRef sleigh = CGPathCreateMutable();
+    CGPathMoveToPoint(sleigh, NULL, -39.0, -6.0);
+    CGPathAddLineToPoint(sleigh, NULL, -34.0, 9.0);
+    CGPathAddLineToPoint(sleigh, NULL, 7.0, 9.0);
+    CGPathAddQuadCurveToPoint(sleigh, NULL, 15.0, 5.0, 11.0, -6.0);
+    CGPathAddLineToPoint(sleigh, NULL, 1.0, -2.0);
+    CGPathAddLineToPoint(sleigh, NULL, -22.0, -2.0);
+    CGPathAddQuadCurveToPoint(sleigh, NULL, -33.0, -11.0, -39.0, -6.0);
+    CGPathCloseSubpath(sleigh);
+    CGContextSetRGBFillColor(ctx, 0.82, 0.12, 0.16, 1.0);
+    CGContextAddPath(ctx, sleigh);
+    CGContextFillPath(ctx);
+    CGContextSetRGBStrokeColor(ctx, 1.0, 0.82, 0.28, 0.95);
+    CGContextSetLineWidth(ctx, 1.6);
+    CGContextAddPath(ctx, sleigh);
+    CGContextStrokePath(ctx);
+    CGPathRelease(sleigh);
+
+    // 6. Golden reins connecting Santa to both reindeer!
+    CGContextSetRGBStrokeColor(ctx, 1.0, 0.84, 0.30, 0.85);
+    CGContextSetLineWidth(ctx, 1.2);
+    CGContextMoveToPoint(ctx, 2.0, -12.5 + wave);
+    CGContextAddQuadCurveToPoint(ctx, 22.0, -2.0, 44.0, -4.0);
+    CGContextAddQuadCurveToPoint(ctx, 64.0, -1.0, 82.0, -4.0);
+    CGContextStrokePath(ctx);
+
+    // 7. Two galloping reindeer out in front (Lead = Rudolph with glowing red nose!)
+    CGFloat gallop = h.rotorPhase * 0.34;
+    [self drawReindeerAtX:42.0 y:-1.0 gallop:gallop rudolph:NO inContext:ctx];
+    [self drawReindeerAtX:78.0 y:-3.0 gallop:(gallop + 1.2) rudolph:YES inContext:ctx];
 
     CGContextRestoreGState(ctx);
 }
