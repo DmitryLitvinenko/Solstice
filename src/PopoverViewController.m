@@ -257,11 +257,13 @@ static const CGFloat kContentWidth = 296.0;
     tornadoBtn.toolTip = @"Unleash a winter whirlwind that swirls falling snow";
     [s addArrangedSubview:[self makePairRow:plowMainBtn right:tornadoBtn]];
 
+    NSButton *snowfallBtn = [NSButton buttonWithTitle:@"🌨️ Snowfall" target:self action:@selector(explosionClicked:)];
+    snowfallBtn.bezelStyle = NSBezelStyleRounded;
+    snowfallBtn.toolTip = @"Trigger a sudden heavy snowfall that blankets all windows & bottom";
     NSButton *resetBtn = [NSButton buttonWithTitle:@"↩️ Reset" target:self action:@selector(resetClicked:)];
     resetBtn.bezelStyle = NSBezelStyleRounded;
     resetBtn.toolTip = @"Restore calm default snowfall";
-    [resetBtn.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
-    [s addArrangedSubview:resetBtn];
+    [s addArrangedSubview:[self makePairRow:snowfallBtn right:resetBtn]];
 
     _lastActiveGarlandPreset = GarlandPresetTopBar;
     _mainSnowCheck = [NSButton checkboxWithTitle:@"❄️ Snow" target:self action:@selector(mainQuickToggled:)];

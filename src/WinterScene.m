@@ -73,6 +73,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     CGFloat _catPetTimer;
     CGFloat _catPurrCooldown;
     BOOL _catGrabPending;
+    BOOL _catInTornado;
     CGPoint _catGrabStart;
     CGPoint _catLastMouseForPet;
     BOOL _hasCatLastMouse;
@@ -510,6 +511,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     [_treats removeAllObjects];
     [self resetSnowballGame];
     _tornado.active = NO;
+    _catInTornado = NO;
     _explosionProgress = 0.0;
 }
 
@@ -1878,6 +1880,46 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 
     CGFloat snowH = currentDrift ? [currentDrift heightAtScreenX:c.x] : 0.0;
     CGFloat surfaceY = groundY - MIN(16.0, snowH * 0.45);
+
+    // Snow Tornado lifts the desktop cat up into the swirling vortex and sets it back down!
+    if (c.state != CatStateCarried) {
+        BOOL inSwirlWindow = _tornado.active && (_tornado.age < _tornado.duration - 0.65);
+        if (inSwirlWindow && (_catInTornado || fabs(c.x - _tornado.x) < _tornado.radius * 1.15)) {
+            if (!_catInTornado) {
+                _catInTornado = YES;
+                c.windowID = 0;
+                c.bubbleText = @"Wheee! 🌪️";
+                c.bubbleTimer = 2.4;
+                [self burstSnowAt:CGPointMake(c.x, c.y - 4.0) count:10 physics:physics windowID:0];
+            }
+            CGFloat swirlX = _tornado.x + cos(_tornado.spinPhase * 1.15) * 44.0;
+            CGFloat swirlY = MAX(115.0, _bounds.height * 0.42 + sin(_tornado.spinPhase * 0.68) * 95.0);
+            c.x += (swirlX - c.x) * MIN(1.0, dt * 8.5);
+            c.x = MAX(36.0, MIN(_bounds.width - 36.0, c.x));
+            c.y += (swirlY - c.y) * MIN(1.0, dt * 4.8);
+            c.dir = (sin(_tornado.spinPhase * 1.15) >= 0.0) ? 1.0 : -1.0;
+            c.state = CatStatePouncing;
+            c.vy = 0.0;
+            c.walkPhase += dt * 16.0;
+            if (c.bubbleTimer <= 0.2) {
+                c.bubbleText = @"Wheee! 🌪️";
+                c.bubbleTimer = 1.6;
+            }
+            return;
+        } else if (_catInTornado) {
+            _catInTornado = NO;
+            TrackedWindow *dockWin = trackedMap[@(kDockWindowID)];
+            if (dockWin && c.x >= dockWin.rect.origin.x + 12.0 && c.x <= CGRectGetMaxX(dockWin.rect) - 12.0) {
+                c.windowID = kDockWindowID;
+                c.offsetX = c.x - dockWin.rect.origin.x;
+            } else {
+                c.windowID = 0;
+            }
+            c.state = CatStatePouncing;
+            c.vy = -35.0;
+            c.stateTimer = 2.2;
+        }
+    }
 
     // NEVER walk or sleep in front of the macOS Dock! Always check Dock BEFORE Sleep mode and even when Snow is OFF!
     if (c.windowID == 0) {
