@@ -4,8 +4,8 @@
 @implementation SnowOverlayView {
     CGImageRef _flakeSprite;
     CGImageRef _tuftSprite;
-    CGImageRef _crystalSprite;
-    CGImageRef _clodSprites[6];
+    CGImageRef _crystalSprites[8];
+    CGImageRef _clodSprites[6][8];
     CGImageRef _frostSprite;
     CGImageRef _warmGlowSprite;
     CGGradientRef _driftGradient;
@@ -30,9 +30,12 @@
         self.layer.drawsAsynchronously = YES;
         _flakeSprite = [self createFlakeSpriteOfSize:24];
         _tuftSprite = [self createTuftSpriteOfSize:28];
-        _crystalSprite = [self createCrystalSpriteOfSize:32];
-        for (int v = 0; v < 6; v++) {
-            _clodSprites[v] = [self createClodSpriteOfSize:48 variant:v];
+        for (int r = 0; r < 8; r++) {
+            CGFloat ang = (CGFloat)r * (CGFloat)(M_PI * 2.0 / 8.0);
+            _crystalSprites[r] = [self createCrystalSpriteOfSize:24 rotation:ang];
+            for (int v = 0; v < 6; v++) {
+                _clodSprites[v][r] = [self createClodSpriteOfSize:32 variant:v rotation:ang];
+            }
         }
         _frostSprite = [self createRadialSpriteOfSize:64 r:0.86 g:0.94 b:1.0 a:1.0];
         _warmGlowSprite = [self createRadialSpriteOfSize:64 r:1.0 g:0.78 b:0.36 a:1.0];
@@ -62,9 +65,11 @@
 - (void)dealloc {
     if (_flakeSprite) CGImageRelease(_flakeSprite);
     if (_tuftSprite) CGImageRelease(_tuftSprite);
-    if (_crystalSprite) CGImageRelease(_crystalSprite);
-    for (int v = 0; v < 6; v++) {
-        if (_clodSprites[v]) CGImageRelease(_clodSprites[v]);
+    for (int r = 0; r < 8; r++) {
+        if (_crystalSprites[r]) CGImageRelease(_crystalSprites[r]);
+        for (int v = 0; v < 6; v++) {
+            if (_clodSprites[v][r]) CGImageRelease(_clodSprites[v][r]);
+        }
     }
     if (_frostSprite) CGImageRelease(_frostSprite);
     if (_warmGlowSprite) CGImageRelease(_warmGlowSprite);
@@ -180,12 +185,16 @@
     return img;
 }
 
-- (CGImageRef)createCrystalSpriteOfSize:(int)size {
+- (CGImageRef)createCrystalSpriteOfSize:(int)size rotation:(CGFloat)rotation {
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef ctx = CGBitmapContextCreate(NULL, (size_t)size, (size_t)size, 8, 0, cs, kCGImageAlphaPremultipliedLast);
     if (!ctx) { CGColorSpaceRelease(cs); return NULL; }
     CGFloat c = size * 0.5;
     CGFloat arm = size * 0.42;
+
+    CGContextTranslateCTM(ctx, c, c);
+    CGContextRotateCTM(ctx, rotation);
+    CGContextTranslateCTM(ctx, -c, -c);
 
     // Soft center glow
     CGContextSetRGBFillColor(ctx, 0.92, 0.97, 1.0, 0.45);
@@ -221,11 +230,14 @@
     return img;
 }
 
-- (CGImageRef)createClodSpriteOfSize:(int)size variant:(int)variant {
+- (CGImageRef)createClodSpriteOfSize:(int)size variant:(int)variant rotation:(CGFloat)rotation {
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef ctx = CGBitmapContextCreate(NULL, (size_t)size, (size_t)size, 8, 0, cs, kCGImageAlphaPremultipliedLast);
     if (!ctx) { CGColorSpaceRelease(cs); return NULL; }
     CGFloat s = (CGFloat)size;
+    CGContextTranslateCTM(ctx, s * 0.5, s * 0.5);
+    CGContextRotateCTM(ctx, rotation);
+    CGContextTranslateCTM(ctx, -s * 0.5, -s * 0.5);
     CGMutablePathRef path = CGPathCreateMutable();
 
     switch (variant % 6) {
@@ -468,61 +480,40 @@
         [self drawExplosion:_scene.explosionProgress inContext:ctx];
     }
 
-    // 9. Falling flakes, crystals, irregular clods & heavy tumbling snowballs!
+    // 9. Falling flakes, crystals & irregular snow chunks (100% axis-aligned pre-rotated sprites -> blazing 60 FPS!)
     SnowFlake *flakes = _physics.flakes;
     NSInteger count = _physics.flakeCount;
     if (_flakeSprite) {
-        CGContextSetInterpolationQuality(ctx, kCGInterpolationLow);
+        CGContextSetInterpolationQuality(ctx, kCGInterpolationNone);
+        const CGFloat invStep = 8.0 / (CGFloat)(M_PI * 2.0);
+        CGFloat lastAlpha = -1.0;
         for (NSInteger i = 0; i < count; i++) {
             SnowFlake f = flakes[i];
-            if (f.kind == FlakeKindSnowball) {
-                // Heavy falling snowball with rotating snow texture!
-                CGContextSaveGState(ctx);
-                CGContextTranslateCTM(ctx, f.x, f.y);
-                [self drawSnowballAt:CGPointZero radius:f.radius inContext:ctx];
-                CGContextRotateCTM(ctx, f.angle);
-                CGContextSetRGBStrokeColor(ctx, 0.72, 0.84, 0.96, 0.50);
-                CGContextSetLineWidth(ctx, 1.1);
-                CGContextAddArc(ctx, 0, 0, f.radius * 0.55, 0.2, 1.5, 0);
-                CGContextStrokePath(ctx);
-                CGContextRestoreGState(ctx);
-                continue;
-            }
-
             CGImageRef sprite = _flakeSprite;
             CGFloat scaleMul = 2.4;
-            BOOL rotate = NO;
-            if (f.kind == FlakeKindCrystal && _crystalSprite) {
-                sprite = _crystalSprite;
+            if (f.kind == FlakeKindCrystal) {
+                int rot = ((int)floor(f.angle * invStep)) & 7;
+                if (_crystalSprites[rot]) sprite = _crystalSprites[rot];
                 scaleMul = 2.8;
-                rotate = YES;
-            } else if (f.kind == FlakeKindTuft && _tuftSprite) {
-                sprite = _tuftSprite;
-                scaleMul = 2.5;
-            } else if (f.kind == FlakeKindPowder && _tuftSprite) {
-                sprite = _tuftSprite;
+            } else if (f.kind == FlakeKindTuft || f.kind == FlakeKindPowder) {
+                if (_tuftSprite) sprite = _tuftSprite;
                 scaleMul = 2.4;
-                rotate = YES;
             } else if (f.kind == FlakeKindClod) {
-                CGImageRef clod = _clodSprites[f.variant % 6];
+                int rot = ((int)floor(f.angle * invStep)) & 7;
+                CGImageRef clod = _clodSprites[f.variant % 6][rot];
                 if (clod) sprite = clod;
                 scaleMul = 2.9;
-                rotate = YES;
             }
 
-            CGFloat d = f.radius * scaleMul;
-            CGContextSetAlpha(ctx, f.alpha);
-            if (rotate) {
-                CGContextSaveGState(ctx);
-                CGContextTranslateCTM(ctx, f.x, f.y);
-                CGContextRotateCTM(ctx, f.angle);
-                CGContextDrawImage(ctx, CGRectMake(-d * 0.5, -d * 0.5, d, d), sprite);
-                CGContextRestoreGState(ctx);
-            } else {
-                CGContextDrawImage(ctx, CGRectMake(f.x - d * 0.5, f.y - d * 0.5, d, d), sprite);
+            if (fabs(f.alpha - lastAlpha) > 0.08) {
+                CGContextSetAlpha(ctx, f.alpha);
+                lastAlpha = f.alpha;
             }
+            CGFloat d = f.radius * scaleMul;
+            CGContextDrawImage(ctx, CGRectMake(f.x - d * 0.5, f.y - d * 0.5, d, d), sprite);
         }
         CGContextSetAlpha(ctx, 1.0);
+        CGContextSetInterpolationQuality(ctx, kCGInterpolationLow);
     }
 
     // 10. Score popups & HUD banner
