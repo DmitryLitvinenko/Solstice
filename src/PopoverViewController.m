@@ -10,6 +10,7 @@
 
     // Main tab
     NSSegmentedControl *_presetControl;
+    NSInteger _activePresetIndex;
     NSSegmentedControl *_audioModeControl;
     NSSlider *_volumeSlider;
     NSTextField *_volumeValue;
@@ -20,6 +21,7 @@
     GarlandPreset _lastActiveGarlandPreset;
 
     // Snow tab
+    NSButton *_snowEnableCheck;
     NSSlider *_intensitySlider;
     NSTextField *_intensityValue;
     NSSlider *_sizeSlider;
@@ -63,6 +65,7 @@
     NSButton *_squidwardCheck;
     NSButton *_labsBtn;
     BOOL _showingLabs;
+    NSInteger _lastTabIndex;
 
     // Footer
     NSButton *_loginCheck;
@@ -71,8 +74,10 @@
 static const CGFloat kContentWidth = 296.0;
 
 - (void)loadView {
-    NSView *root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 324, 438)];
+    NSView *root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 324, 458)];
     self.view = root;
+    _activePresetIndex = -1;
+    _lastTabIndex = 0;
 
     NSStackView *outer = [[NSStackView alloc] init];
     outer.orientation = NSUserInterfaceLayoutOrientationVertical;
@@ -99,6 +104,7 @@ static const CGFloat kContentWidth = 296.0;
     _enabledSwitch = [[NSSwitch alloc] init];
     _enabledSwitch.target = self;
     _enabledSwitch.action = @selector(settingsChanged:);
+    _enabledSwitch.toolTip = @"Toggle all Solstice overlays and sound on or off";
 
     NSView *hSpacer = [[NSView alloc] init];
     [hSpacer setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
@@ -125,7 +131,7 @@ static const CGFloat kContentWidth = 296.0;
     _tabContainer.translatesAutoresizingMaskIntoConstraints = NO;
     [outer addArrangedSubview:_tabContainer];
     [_tabContainer.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
-    [_tabContainer.heightAnchor constraintEqualToConstant:310].active = YES;
+    [_tabContainer.heightAnchor constraintEqualToConstant:330].active = YES;
 
     _tabViews = @[
         [self buildMainTab],
@@ -218,10 +224,11 @@ static const CGFloat kContentWidth = 296.0;
 
     [s addArrangedSubview:[self makeSectionLabel:@"Theme Preset"]];
     _presetControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Focus", @"Cozy", @"Aurora", @"Blizzard"]
-                                                       trackingMode:NSSegmentSwitchTrackingMomentary
+                                                       trackingMode:NSSegmentSwitchTrackingSelectOne
                                                              target:self
                                                              action:@selector(presetClicked:)];
     _presetControl.segmentDistribution = NSSegmentDistributionFillEqually;
+    _presetControl.selectedSegment = -1;
     [s addArrangedSubview:_presetControl];
     [_presetControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
 
@@ -241,22 +248,19 @@ static const CGFloat kContentWidth = 296.0;
     _volumeSlider.action = @selector(audioChanged:);
 
     [s addArrangedSubview:[self makeDivider]];
-    [s addArrangedSubview:[self makeSectionLabel:@"Play & Actions"]];
+    [s addArrangedSubview:[self makeSectionLabel:@"Quick Actions"]];
 
     NSButton *plowMainBtn = [NSButton buttonWithTitle:@"🚜 Plow Snow" target:self action:@selector(plowClicked:)];
     plowMainBtn.bezelStyle = NSBezelStyleRounded;
-    NSButton *snowmanBtn = [NSButton buttonWithTitle:@"⛄️ Snowman" target:self action:@selector(snowmanClicked:)];
-    snowmanBtn.bezelStyle = NSBezelStyleRounded;
-    [s addArrangedSubview:[self makePairRow:plowMainBtn right:snowmanBtn]];
-
-    NSButton *snowballBtn = [NSButton buttonWithTitle:@"🎯 Snowballs" target:self action:@selector(snowballClicked:)];
-    snowballBtn.bezelStyle = NSBezelStyleRounded;
+    plowMainBtn.toolTip = @"Send mini snowplows to clear drifts from windows & dock";
     NSButton *tornadoBtn = [NSButton buttonWithTitle:@"🌪️ Tornado" target:self action:@selector(tornadoClicked:)];
     tornadoBtn.bezelStyle = NSBezelStyleRounded;
-    [s addArrangedSubview:[self makePairRow:snowballBtn right:tornadoBtn]];
+    tornadoBtn.toolTip = @"Unleash a winter whirlwind that swirls falling snow";
+    [s addArrangedSubview:[self makePairRow:plowMainBtn right:tornadoBtn]];
 
     NSButton *resetBtn = [NSButton buttonWithTitle:@"↩️ Reset" target:self action:@selector(resetClicked:)];
     resetBtn.bezelStyle = NSBezelStyleRounded;
+    resetBtn.toolTip = @"Restore calm default snowfall";
     [resetBtn.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
     [s addArrangedSubview:resetBtn];
 
@@ -282,6 +286,9 @@ static const CGFloat kContentWidth = 296.0;
 - (NSView *)buildSnowTab {
     NSStackView *s = [self makeTabStack];
     s.spacing = 7;
+
+    _snowEnableCheck = [NSButton checkboxWithTitle:@"❄️ Enable Snowfall" target:self action:@selector(snowEnableToggled:)];
+    [s addArrangedSubview:_snowEnableCheck];
 
     [s addArrangedSubview:[self makeSliderRow:@"Snowfall Intensity" min:0 max:1000 slider:&_intensitySlider valueLabel:&_intensityValue]];
     [s addArrangedSubview:[self makeSliderRow:@"Snowflake Size" min:0.6 max:1.8 slider:&_sizeSlider valueLabel:&_sizeValue]];
@@ -338,6 +345,7 @@ static const CGFloat kContentWidth = 296.0;
     _garlandColorWell = [[NSColorWell alloc] initWithFrame:NSMakeRect(0, 0, 28, 20)];
     _garlandColorWell.target = self;
     _garlandColorWell.action = @selector(customColorChanged:);
+    _garlandColorWell.toolTip = @"Pick a custom garland color (switches palette to Custom)";
     [_garlandColorWell.widthAnchor constraintEqualToConstant:28].active = YES;
     [_garlandColorWell.heightAnchor constraintEqualToConstant:20].active = YES;
 
@@ -355,6 +363,7 @@ static const CGFloat kContentWidth = 296.0;
 
     NSButton *hangBtn = [NSButton buttonWithTitle:@"✋ Stretch / Hang" target:self action:@selector(hangGarlandClicked:)];
     hangBtn.bezelStyle = NSBezelStyleRounded;
+    hangBtn.toolTip = @"Enter Lights Mode: drag any garland cord to stretch it or draw a new strand";
     NSButton *clearG = [NSButton buttonWithTitle:@"↩️ Reset Lights" target:self action:@selector(clearCustomGarlandsClicked:)];
     clearG.bezelStyle = NSBezelStyleRounded;
     [s addArrangedSubview:[self makePairRow:hangBtn right:clearG]];
@@ -589,9 +598,12 @@ static const CGFloat kContentWidth = 296.0;
 #pragma mark - State Sync
 
 - (void)showTabIndex:(NSInteger)idx {
+    if (idx < 0 || idx >= (NSInteger)_tabViews.count) idx = 0;
+    _lastTabIndex = idx;
     _showingLabs = NO;
     _labsView.hidden = YES;
     _labsBtn.title = @"🧪 Labs";
+    _tabControl.selectedSegment = idx;
     for (NSUInteger i = 0; i < _tabViews.count; i++) {
         _tabViews[i].hidden = ((NSInteger)i != idx);
     }
@@ -603,9 +615,10 @@ static const CGFloat kContentWidth = 296.0;
 
 - (void)labsToggled:(id)sender {
     if (_showingLabs) {
-        [self showTabIndex:_tabControl.selectedSegment];
+        [self showTabIndex:_lastTabIndex];
     } else {
         _showingLabs = YES;
+        _tabControl.selectedSegment = -1;
         for (NSView *tv in _tabViews) tv.hidden = YES;
         _labsView.hidden = NO;
         _labsBtn.title = @"← Back";
@@ -615,7 +628,11 @@ static const CGFloat kContentWidth = 296.0;
 - (void)syncFromSettings {
     SnowSettings *s = [SnowSettings shared];
     _enabledSwitch.state = s.isEnabled ? NSControlStateValueOn : NSControlStateValueOff;
+    _tabContainer.alphaValue = s.isEnabled ? 1.0 : 0.45;
+    _tabControl.alphaValue = s.isEnabled ? 1.0 : 0.55;
+    _presetControl.selectedSegment = _activePresetIndex;
     _mainSnowCheck.state = s.showSnow ? NSControlStateValueOn : NSControlStateValueOff;
+    _snowEnableCheck.state = s.showSnow ? NSControlStateValueOn : NSControlStateValueOff;
     _audioModeControl.selectedSegment = (NSInteger)s.audioMode;
     _volumeSlider.doubleValue = s.audioVolume;
 
@@ -685,9 +702,21 @@ static const CGFloat kContentWidth = 296.0;
 }
 
 - (void)presetClicked:(NSSegmentedControl *)sender {
+    _activePresetIndex = sender.selectedSegment;
     [[SnowSettings shared] applyPreset:sender.selectedSegment];
     [self syncFromSettings];
     if (self.onPresetApplied) self.onPresetApplied();
+}
+
+- (void)snowEnableToggled:(NSButton *)sender {
+    SnowSettings *s = [SnowSettings shared];
+    s.showSnow = (sender.state == NSControlStateValueOn);
+    if (s.showSnow && s.intensity < 10.0) {
+        s.intensity = 240.0;
+    }
+    _activePresetIndex = -1;
+    [s save];
+    [self syncFromSettings];
 }
 
 - (void)mainQuickToggled:(NSButton *)sender {
@@ -710,6 +739,7 @@ static const CGFloat kContentWidth = 296.0;
             s.garlandPreset = GarlandPresetOff;
         }
     }
+    _activePresetIndex = -1;
     [s save];
     [self syncFromSettings];
 }
@@ -751,11 +781,18 @@ static const CGFloat kContentWidth = 296.0;
 - (void)settingsChanged:(id)sender {
     SnowSettings *s = [SnowSettings shared];
     s.isEnabled = (_enabledSwitch.state == NSControlStateValueOn);
+    if (sender != _enabledSwitch) {
+        _activePresetIndex = -1;
+    }
     s.intensity = _intensitySlider.doubleValue;
     if (sender == _intensitySlider) {
         s.showSnow = (s.intensity > 0.5);
         _mainSnowCheck.state = s.showSnow ? NSControlStateValueOn : NSControlStateValueOff;
+        _snowEnableCheck.state = s.showSnow ? NSControlStateValueOn : NSControlStateValueOff;
     }
+    _tabContainer.alphaValue = s.isEnabled ? 1.0 : 0.45;
+    _tabControl.alphaValue = s.isEnabled ? 1.0 : 0.55;
+    _presetControl.selectedSegment = _activePresetIndex;
     s.flakeSize = _sizeSlider.doubleValue;
     s.wind = _windSlider.doubleValue;
     s.maxDriftHeight = _driftSlider.doubleValue;
@@ -798,6 +835,7 @@ static const CGFloat kContentWidth = 296.0;
 - (void)removeAllClicked:(id)sender { if (self.onRemoveAll) self.onRemoveAll(); }
 - (void)randomClicked:(id)sender { if (self.onRandomSurprise) self.onRandomSurprise(); }
 - (void)resetClicked:(id)sender {
+    _activePresetIndex = -1;
     if (self.onResetDefaults) self.onResetDefaults();
     [self syncFromSettings];
 }
