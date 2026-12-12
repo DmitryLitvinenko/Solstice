@@ -205,6 +205,9 @@
     vc.onCatchFish = ^{
         [weakSelf openMiniGame:MiniGameCatchFish];
     };
+    vc.onSnowballBreaker = ^{
+        [weakSelf openMiniGame:MiniGameSnowballBreaker];
+    };
     vc.onHangGarland = ^{
         [weakSelf enterMode:OverlayModeHangGarland];
     };

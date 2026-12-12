@@ -14,6 +14,7 @@
 @property (nonatomic, copy) void (^onTicTacToe)(void);
 @property (nonatomic, copy) void (^onWinterMemory)(void);
 @property (nonatomic, copy) void (^onCatchFish)(void);
+@property (nonatomic, copy) void (^onSnowballBreaker)(void);
 @property (nonatomic, copy) void (^onHangGarland)(void);
 @property (nonatomic, copy) void (^onClearCustomGarlands)(void);
 @property (nonatomic, copy) void (^onDropTreat)(void);

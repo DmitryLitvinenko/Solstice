@@ -3,7 +3,8 @@
 typedef NS_ENUM(NSInteger, MiniGameKind) {
     MiniGameTicTacToe = 0,
     MiniGameWinterMemory = 1,
-    MiniGameCatchFish = 2
+    MiniGameCatchFish = 2,
+    MiniGameSnowballBreaker = 3
 };
 
 /// Floating frosted-glass panel hosting event-driven desktop board games

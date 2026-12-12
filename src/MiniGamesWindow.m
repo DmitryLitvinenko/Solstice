@@ -504,6 +504,551 @@ typedef struct {
 
 @end
 
+#pragma mark - Snowball Breaker View (Cozy Winter Arkanoid!)
+
+typedef struct {
+    CGFloat x, y, vx, vy;
+    BOOL active;
+} BreakerBall;
+
+typedef struct {
+    int hp;
+    int maxHP;
+    int colorIdx;
+} BreakerBrick;
+
+typedef struct {
+    CGFloat x, y, vy;
+    int kind; // 0 = Wide Paddle, 1 = Multi-Ball, 2 = Extra Life
+    BOOL active;
+} BreakerPower;
+
+typedef struct {
+    CGFloat x, y, vx, vy, age;
+    int colorIdx;
+} BreakerSpark;
+
+static const int kBrkRows = 5;
+static const int kBrkCols = 8;
+
+@interface SnowballBreakerView : NSView
+@property (nonatomic, copy) void (^onHUDUpdate)(NSInteger score, NSInteger lives, NSInteger level);
+@property (nonatomic, copy) void (^onGameOver)(NSInteger score, NSInteger level);
+- (void)startNewGame;
+- (void)stopGame;
+@end
+
+@implementation SnowballBreakerView {
+    NSTimer *_timer;
+    CFTimeInterval _lastTime;
+    NSTrackingArea *_trackingArea;
+
+    BOOL _running;
+    BOOL _gameOver;
+    BOOL _ballStuck;
+    NSInteger _score;
+    NSInteger _lives;
+    NSInteger _level;
+
+    CGFloat _paddleX;
+    CGFloat _targetX;
+    CGFloat _wideTimer;
+
+    BreakerBall _balls[3];
+    BreakerBrick _bricks[kBrkRows][kBrkCols];
+    BreakerPower _powers[8];
+    BreakerSpark _sparks[36];
+    NSInteger _sparkCount;
+}
+
+- (BOOL)isFlipped { return YES; }
+
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.wantsLayer = YES;
+        self.layer.cornerRadius = 12.0;
+        self.layer.masksToBounds = YES;
+        self.layer.borderColor = [NSColor colorWithCalibratedRed:0.65 green:0.86 blue:1.0 alpha:0.35].CGColor;
+        self.layer.borderWidth = 1.2;
+        _paddleX = frame.size.width * 0.5;
+        _targetX = _paddleX;
+        _lives = 3;
+        _level = 1;
+        [self buildLevel:1];
+        [self resetBallOnPaddle];
+    }
+    return self;
+}
+
+- (void)dealloc {
+    [self stopGame];
+}
+
+- (void)updateTrackingAreas {
+    [super updateTrackingAreas];
+    if (_trackingArea) [self removeTrackingArea:_trackingArea];
+    _trackingArea = [[NSTrackingArea alloc] initWithRect:self.bounds
+                                                 options:(NSTrackingMouseMoved | NSTrackingActiveAlways | NSTrackingInVisibleRect)
+                                                   owner:self
+                                                userInfo:nil];
+    [self addTrackingArea:_trackingArea];
+}
+
+- (CGFloat)currentPaddleWidth {
+    return (_wideTimer > 0.0) ? 104.0 : 68.0;
+}
+
+- (void)mouseMoved:(NSEvent *)event {
+    NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
+    CGFloat half = [self currentPaddleWidth] * 0.5 + 4.0;
+    _targetX = MAX(half, MIN(self.bounds.size.width - half, p.x));
+}
+
+- (void)mouseDragged:(NSEvent *)event {
+    [self mouseMoved:event];
+}
+
+- (void)mouseDown:(NSEvent *)event {
+    [self mouseMoved:event];
+    if (!_running) {
+        [self startNewGame];
+    } else if (_ballStuck) {
+        [self launchStuckBall];
+    }
+}
+
+- (void)buildLevel:(NSInteger)lvl {
+    for (int r = 0; r < kBrkRows; r++) {
+        for (int c = 0; c < kBrkCols; c++) {
+            int hp = (r == 0 || (lvl >= 2 && r == 1 && ((c + (int)lvl) % 2 == 0))) ? 2 : 1;
+            _bricks[r][c].hp = hp;
+            _bricks[r][c].maxHP = hp;
+            _bricks[r][c].colorIdx = r;
+        }
+    }
+    for (int i = 0; i < 8; i++) _powers[i].active = NO;
+}
+
+- (void)resetBallOnPaddle {
+    for (int i = 0; i < 3; i++) _balls[i].active = NO;
+    CGFloat padY = self.bounds.size.height - 24.0;
+    _balls[0].x = _paddleX;
+    _balls[0].y = padY - 10.0;
+    _balls[0].vx = 0.0;
+    _balls[0].vy = 0.0;
+    _balls[0].active = YES;
+    _ballStuck = YES;
+}
+
+- (void)launchStuckBall {
+    _ballStuck = NO;
+    CGFloat spd = MIN(310.0, 225.0 + (_level - 1) * 20.0);
+    CGFloat ang = -M_PI * 0.5 + (((CGFloat)arc4random_uniform(100) / 100.0) - 0.5) * 0.65;
+    _balls[0].vx = cos(ang) * spd;
+    _balls[0].vy = sin(ang) * spd;
+}
+
+- (void)startNewGame {
+    [self stopGame];
+    _running = YES;
+    _gameOver = NO;
+    _score = 0;
+    _lives = 3;
+    _level = 1;
+    _wideTimer = 0.0;
+    _sparkCount = 0;
+    _paddleX = self.bounds.size.width * 0.5;
+    _targetX = _paddleX;
+    [self buildLevel:1];
+    [self resetBallOnPaddle];
+    [self launchStuckBall];
+
+    _lastTime = CACurrentMediaTime();
+    _timer = [NSTimer timerWithTimeInterval:(1.0 / 60.0)
+                                     target:self
+                                   selector:@selector(tick)
+                                   userInfo:nil
+                                    repeats:YES];
+    [[NSRunLoop mainRunLoop] addTimer:_timer forMode:NSRunLoopCommonModes];
+    if (self.onHUDUpdate) self.onHUDUpdate(_score, _lives, _level);
+    [self setNeedsDisplay:YES];
+}
+
+- (void)stopGame {
+    if (_timer) {
+        [_timer invalidate];
+        _timer = nil;
+    }
+    _running = NO;
+    [self setNeedsDisplay:YES];
+}
+
+- (void)spawnSparksAtX:(CGFloat)x y:(CGFloat)y colorIdx:(int)cIdx {
+    for (int k = 0; k < 5; k++) {
+        if (_sparkCount >= 36) break;
+        BreakerSpark sp;
+        sp.x = x;
+        sp.y = y;
+        CGFloat ang = ((CGFloat)arc4random_uniform(628)) * 0.01;
+        CGFloat spd = 45.0 + (CGFloat)arc4random_uniform(85);
+        sp.vx = cos(ang) * spd;
+        sp.vy = sin(ang) * spd;
+        sp.age = 0.0;
+        sp.colorIdx = cIdx;
+        _sparks[_sparkCount++] = sp;
+    }
+}
+
+- (void)maybeSpawnPowerAtX:(CGFloat)x y:(CGFloat)y {
+    if (arc4random_uniform(100) >= 20) return;
+    for (int i = 0; i < 8; i++) {
+        if (!_powers[i].active) {
+            _powers[i].active = YES;
+            _powers[i].x = x;
+            _powers[i].y = y;
+            _powers[i].vy = 92.0;
+            uint32_t roll = arc4random_uniform(100);
+            _powers[i].kind = (roll < 48) ? 0 : (roll < 88 ? 1 : 2);
+            break;
+        }
+    }
+}
+
+- (void)spawnExtraBall {
+    int srcIdx = -1;
+    for (int i = 0; i < 3; i++) {
+        if (_balls[i].active) { srcIdx = i; break; }
+    }
+    if (srcIdx < 0) return;
+    for (int i = 0; i < 3; i++) {
+        if (!_balls[i].active) {
+            _balls[i] = _balls[srcIdx];
+            _balls[i].vx = -_balls[srcIdx].vx * 0.92 + ((i == 1) ? 35.0 : -35.0);
+            _balls[i].vy = -fabs(_balls[srcIdx].vy);
+            if (fabs(_balls[i].vy) < 120.0) _balls[i].vy = -190.0;
+            _balls[i].active = YES;
+            break;
+        }
+    }
+}
+
+- (void)tick {
+    if (!_running) return;
+    CFTimeInterval now = CACurrentMediaTime();
+    CGFloat dt = (CGFloat)MIN(0.04, MAX(0.004, now - _lastTime));
+    _lastTime = now;
+
+    CGFloat w = self.bounds.size.width;
+    CGFloat h = self.bounds.size.height;
+    CGFloat padW = [self currentPaddleWidth];
+    CGFloat padH = 11.0;
+    CGFloat padY = h - 24.0;
+    CGFloat rBall = 5.5;
+
+    if (_wideTimer > 0.0) _wideTimer = MAX(0.0, _wideTimer - dt);
+
+    // Smooth paddle tracking
+    CGFloat dx = _targetX - _paddleX;
+    _paddleX += dx * MIN(1.0, dt * 22.0);
+    _paddleX = MAX(padW * 0.5 + 4.0, MIN(w - padW * 0.5 - 4.0, _paddleX));
+
+    // Brick geometry
+    CGFloat marginX = 14.0;
+    CGFloat topOffset = 22.0;
+    CGFloat gap = 4.0;
+    CGFloat bw = (w - marginX * 2.0 - gap * (kBrkCols - 1)) / (CGFloat)kBrkCols;
+    CGFloat bh = 16.0;
+
+    if (_ballStuck) {
+        _balls[0].x = _paddleX;
+        _balls[0].y = padY - rBall - 1.5;
+    } else {
+        int activeCount = 0;
+        for (int b = 0; b < 3; b++) {
+            if (!_balls[b].active) continue;
+            BreakerBall *ball = &_balls[b];
+            ball->x += ball->vx * dt;
+            ball->y += ball->vy * dt;
+
+            // Wall bounces
+            if (ball->x < rBall + 2.0) { ball->x = rBall + 2.0; ball->vx = fabs(ball->vx); }
+            if (ball->x > w - rBall - 2.0) { ball->x = w - rBall - 2.0; ball->vx = -fabs(ball->vx); }
+            if (ball->y < rBall + 2.0) { ball->y = rBall + 2.0; ball->vy = fabs(ball->vy); }
+
+            // Paddle bounce
+            if (ball->vy > 0.0 &&
+                ball->y + rBall >= padY &&
+                ball->y - rBall <= padY + padH &&
+                ball->x >= _paddleX - padW * 0.5 - rBall &&
+                ball->x <= _paddleX + padW * 0.5 + rBall) {
+                CGFloat rel = (ball->x - _paddleX) / (padW * 0.5);
+                rel = MAX(-0.92, MIN(0.92, rel));
+                CGFloat spd = hypot(ball->vx, ball->vy);
+                spd = MIN(340.0, MAX(220.0, spd * 1.012));
+                CGFloat ang = -M_PI * 0.5 + rel * 1.05;
+                ball->vx = cos(ang) * spd;
+                ball->vy = sin(ang) * spd;
+                ball->y = padY - rBall - 0.5;
+            }
+
+            // Brick collisions
+            BOOL hitBrick = NO;
+            for (int r = 0; r < kBrkRows && !hitBrick; r++) {
+                for (int c = 0; c < kBrkCols && !hitBrick; c++) {
+                    if (_bricks[r][c].hp <= 0) continue;
+                    CGFloat bx = marginX + c * (bw + gap);
+                    CGFloat by = topOffset + r * (bh + gap);
+                    if (ball->x + rBall >= bx && ball->x - rBall <= bx + bw &&
+                        ball->y + rBall >= by && ball->y - rBall <= by + bh) {
+                        hitBrick = YES;
+                        CGFloat overlapL = (ball->x + rBall) - bx;
+                        CGFloat overlapR = (bx + bw) - (ball->x - rBall);
+                        CGFloat overlapT = (ball->y + rBall) - by;
+                        CGFloat overlapB = (by + bh) - (ball->y - rBall);
+                        CGFloat minX = MIN(overlapL, overlapR);
+                        CGFloat minY = MIN(overlapT, overlapB);
+                        if (minX < minY) ball->vx = -ball->vx;
+                        else             ball->vy = -ball->vy;
+
+                        _bricks[r][c].hp--;
+                        if (_bricks[r][c].hp <= 0) {
+                            _score += (r == 0 ? 25 : 10);
+                            [self spawnSparksAtX:(bx + bw * 0.5) y:(by + bh * 0.5) colorIdx:_bricks[r][c].colorIdx];
+                            [self maybeSpawnPowerAtX:(bx + bw * 0.5) y:(by + bh * 0.5)];
+                        } else {
+                            _score += 5;
+                            [self spawnSparksAtX:(bx + bw * 0.5) y:(by + bh * 0.5) colorIdx:0];
+                        }
+                    }
+                }
+            }
+
+            // Bottom miss
+            if (ball->y > h + 12.0) {
+                ball->active = NO;
+            } else {
+                activeCount++;
+            }
+        }
+
+        if (activeCount == 0) {
+            _lives--;
+            if (_lives <= 0) {
+                _lives = 0;
+                _gameOver = YES;
+                [self stopGame];
+                if (self.onHUDUpdate) self.onHUDUpdate(_score, _lives, _level);
+                if (self.onGameOver) self.onGameOver(_score, _level);
+                return;
+            } else {
+                [self resetBallOnPaddle];
+            }
+        }
+    }
+
+    // Check if level cleared
+    BOOL anyLeft = NO;
+    for (int r = 0; r < kBrkRows && !anyLeft; r++) {
+        for (int c = 0; c < kBrkCols && !anyLeft; c++) {
+            if (_bricks[r][c].hp > 0) anyLeft = YES;
+        }
+    }
+    if (!anyLeft) {
+        _level++;
+        _score += 100;
+        [[WinterAudioEngine shared] playCatPurr];
+        [self buildLevel:_level];
+        [self resetBallOnPaddle];
+        [self launchStuckBall];
+    }
+
+    // Power-ups update
+    for (int i = 0; i < 8; i++) {
+        if (!_powers[i].active) continue;
+        _powers[i].y += _powers[i].vy * dt;
+        if (_powers[i].y >= padY - 8.0 && _powers[i].y <= padY + padH + 6.0 &&
+            fabs(_powers[i].x - _paddleX) <= padW * 0.5 + 10.0) {
+            int k = _powers[i].kind;
+            _powers[i].active = NO;
+            _score += 15;
+            if (k == 0) {
+                _wideTimer = 10.0;
+            } else if (k == 1) {
+                [self spawnExtraBall];
+            } else if (k == 2) {
+                _lives = MIN(3, _lives + 1);
+            }
+        } else if (_powers[i].y > h + 16.0) {
+            _powers[i].active = NO;
+        }
+    }
+
+    // Sparks update
+    for (NSInteger i = _sparkCount - 1; i >= 0; i--) {
+        _sparks[i].x += _sparks[i].vx * dt;
+        _sparks[i].y += _sparks[i].vy * dt;
+        _sparks[i].vy += 180.0 * dt;
+        _sparks[i].age += dt;
+        if (_sparks[i].age > 0.45) {
+            _sparks[i] = _sparks[--_sparkCount];
+        }
+    }
+
+    if (self.onHUDUpdate) self.onHUDUpdate(_score, _lives, _level);
+    [self setNeedsDisplay:YES];
+}
+
+- (void)drawRect:(NSRect)dirtyRect {
+    CGContextRef ctx = [[NSGraphicsContext currentContext] CGContext];
+    if (!ctx) return;
+    CGFloat w = self.bounds.size.width;
+    CGFloat h = self.bounds.size.height;
+
+    // 1. Deep winter sky backdrop
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGFloat skyComps[8] = { 0.06, 0.11, 0.22, 1.0, 0.12, 0.20, 0.36, 1.0 };
+    CGFloat locs[2] = { 0.0, 1.0 };
+    CGGradientRef sky = CGGradientCreateWithColorComponents(cs, skyComps, locs, 2);
+    CGContextDrawLinearGradient(ctx, sky, CGPointMake(0, 0), CGPointMake(0, h), 0);
+    CGGradientRelease(sky);
+    CGColorSpaceRelease(cs);
+
+    // Subtle stars
+    CGContextSetRGBFillColor(ctx, 1.0, 0.98, 0.90, 0.45);
+    const CGFloat bgStars[7][2] = { {0.10, 0.56}, {0.26, 0.72}, {0.44, 0.62}, {0.63, 0.76}, {0.82, 0.58}, {0.91, 0.78}, {0.35, 0.84} };
+    for (int i = 0; i < 7; i++) {
+        CGContextFillEllipseInRect(ctx, CGRectMake(bgStars[i][0] * w, bgStars[i][1] * h, 2.0, 2.0));
+    }
+
+    // 2. Frosted ice bricks
+    static const CGFloat rowColors[5][3] = {
+        { 0.60, 0.88, 1.00 }, // Row 0: Glacial crystal (2 HP)
+        { 0.34, 0.72, 0.98 }, // Row 1: Ice blue
+        { 0.92, 0.40, 0.42 }, // Row 2: Festive cranberry
+        { 0.96, 0.74, 0.30 }, // Row 3: Warm gold
+        { 0.34, 0.82, 0.58 }  // Row 4: Winter pine mint
+    };
+    CGFloat marginX = 14.0;
+    CGFloat topOffset = 22.0;
+    CGFloat gap = 4.0;
+    CGFloat bw = (w - marginX * 2.0 - gap * (kBrkCols - 1)) / (CGFloat)kBrkCols;
+    CGFloat bh = 16.0;
+
+    for (int r = 0; r < kBrkRows; r++) {
+        for (int c = 0; c < kBrkCols; c++) {
+            BreakerBrick br = _bricks[r][c];
+            if (br.hp <= 0) continue;
+            CGFloat bx = marginX + c * (bw + gap);
+            CGFloat by = topOffset + r * (bh + gap);
+            const CGFloat *rgb = rowColors[br.colorIdx % 5];
+
+            CGPathRef bp = CGPathCreateWithRoundedRect(CGRectMake(bx, by, bw, bh), 4.0, 4.0, NULL);
+            CGContextSetRGBFillColor(ctx, rgb[0], rgb[1], rgb[2], (br.hp == 2) ? 0.96 : 0.86);
+            CGContextAddPath(ctx, bp);
+            CGContextFillPath(ctx);
+            CGPathRelease(bp);
+
+            // Snow highlight along top edge of each brick
+            CGContextSetRGBFillColor(ctx, 1.0, 1.0, 1.0, 0.42);
+            CGContextFillRect(ctx, CGRectMake(bx + 2.5, by + 1.5, bw - 5.0, 3.0));
+
+            // Crack line if a 2-HP crystal brick has been chipped
+            if (br.maxHP == 2 && br.hp == 1) {
+                CGContextSetRGBStrokeColor(ctx, 0.10, 0.24, 0.42, 0.85);
+                CGContextSetLineWidth(ctx, 1.2);
+                CGContextMoveToPoint(ctx, bx + bw * 0.35, by + 2.0);
+                CGContextAddLineToPoint(ctx, bx + bw * 0.52, by + bh * 0.55);
+                CGContextAddLineToPoint(ctx, bx + bw * 0.68, by + bh - 2.0);
+                CGContextStrokePath(ctx);
+            }
+        }
+    }
+
+    // 3. Falling power-up capsules
+    for (int i = 0; i < 8; i++) {
+        if (!_powers[i].active) continue;
+        BreakerPower p = _powers[i];
+        CGFloat pw = 24.0, ph = 13.0;
+        CGPathRef cp = CGPathCreateWithRoundedRect(CGRectMake(p.x - pw * 0.5, p.y - ph * 0.5, pw, ph), 6.5, 6.5, NULL);
+        if (p.kind == 0)      CGContextSetRGBFillColor(ctx, 0.98, 0.78, 0.24, 0.96);
+        else if (p.kind == 1) CGContextSetRGBFillColor(ctx, 0.40, 0.85, 1.00, 0.96);
+        else                  CGContextSetRGBFillColor(ctx, 0.96, 0.36, 0.44, 0.96);
+        CGContextAddPath(ctx, cp);
+        CGContextFillPath(ctx);
+        CGPathRelease(cp);
+
+        NSString *sym = (p.kind == 0) ? @"↔" : (p.kind == 1 ? @"×2" : @"♥");
+        NSDictionary *pa = @{ NSFontAttributeName: [NSFont boldSystemFontOfSize:9.5], NSForegroundColorAttributeName: [NSColor colorWithCalibratedWhite:0.08 alpha:1.0] };
+        NSSize sz = [sym sizeWithAttributes:pa];
+        [sym drawAtPoint:NSMakePoint(p.x - sz.width * 0.5, p.y - sz.height * 0.5) withAttributes:pa];
+    }
+
+    // 4. Snow-sled paddle
+    CGFloat padW = [self currentPaddleWidth];
+    CGFloat padH = 11.0;
+    CGFloat padY = h - 24.0;
+    CGPathRef pp = CGPathCreateWithRoundedRect(CGRectMake(_paddleX - padW * 0.5, padY, padW, padH), 5.5, 5.5, NULL);
+    if (_wideTimer > 0.0) {
+        CGContextSetRGBFillColor(ctx, 1.0, 0.80, 0.30, 1.0);
+    } else {
+        CGContextSetRGBFillColor(ctx, 0.88, 0.26, 0.26, 1.0);
+    }
+    CGContextAddPath(ctx, pp);
+    CGContextFillPath(ctx);
+    CGPathRelease(pp);
+    // Snowy top cap on paddle
+    CGPathRef cap = CGPathCreateWithRoundedRect(CGRectMake(_paddleX - padW * 0.5 + 2.0, padY + 1.0, padW - 4.0, 4.0), 2.0, 2.0, NULL);
+    CGContextSetRGBFillColor(ctx, 0.96, 0.99, 1.0, 0.95);
+    CGContextAddPath(ctx, cap);
+    CGContextFillPath(ctx);
+    CGPathRelease(cap);
+
+    // 5. Snowballs
+    for (int b = 0; b < 3; b++) {
+        if (!_balls[b].active) continue;
+        BreakerBall ball = _balls[b];
+        CGContextSetRGBFillColor(ctx, 0.58, 0.88, 1.0, 0.35);
+        CGContextFillEllipseInRect(ctx, CGRectMake(ball.x - 8.5, ball.y - 8.5, 17.0, 17.0));
+        CGContextSetRGBFillColor(ctx, 0.98, 0.99, 1.0, 1.0);
+        CGContextFillEllipseInRect(ctx, CGRectMake(ball.x - 5.5, ball.y - 5.5, 11.0, 11.0));
+    }
+
+    // 6. Ice shatter sparks
+    for (NSInteger i = 0; i < _sparkCount; i++) {
+        BreakerSpark sp = _sparks[i];
+        CGFloat a = MAX(0.0, 1.0 - sp.age / 0.45);
+        const CGFloat *rgb = rowColors[sp.colorIdx % 5];
+        CGContextSetRGBFillColor(ctx, rgb[0], rgb[1], rgb[2], a);
+        CGContextFillRect(ctx, CGRectMake(sp.x - 2.0, sp.y - 2.0, 4.0, 4.0));
+    }
+
+    // 7. Start / Game Over / Launch hint overlay
+    if (!_running) {
+        CGContextSetRGBFillColor(ctx, 0.05, 0.09, 0.16, 0.62);
+        CGPathRef box = CGPathCreateWithRoundedRect(CGRectMake(24, h * 0.42, w - 48, 72), 10.0, 10.0, NULL);
+        CGContextAddPath(ctx, box); CGContextFillPath(ctx); CGPathRelease(box);
+
+        NSString *head = _gameOver ? [NSString stringWithFormat:@"🏆 Score: %ld (Lvl %ld)", (long)_score, (long)_level] : @"🧱 Snowball Breaker!";
+        NSString *sub  = _gameOver ? @"Click inside arena to play again" : @"Click to start • Move mouse to bounce snowball";
+        NSDictionary *hAttrs = @{ NSFontAttributeName: [NSFont boldSystemFontOfSize:15], NSForegroundColorAttributeName: [NSColor whiteColor] };
+        NSDictionary *sAttrs = @{ NSFontAttributeName: [NSFont systemFontOfSize:10.5 weight:NSFontWeightMedium],
+                                  NSForegroundColorAttributeName: [NSColor colorWithCalibratedRed:0.84 green:0.94 blue:1.0 alpha:0.95] };
+        NSSize hSz = [head sizeWithAttributes:hAttrs];
+        NSSize sSz = [sub sizeWithAttributes:sAttrs];
+        [head drawAtPoint:NSMakePoint((w - hSz.width) * 0.5, h * 0.42 + 14) withAttributes:hAttrs];
+        [sub drawAtPoint:NSMakePoint((w - sSz.width) * 0.5, h * 0.42 + 40) withAttributes:sAttrs];
+    } else if (_ballStuck) {
+        NSString *hint = @"Click to launch snowball ❄️";
+        NSDictionary *ha = @{ NSFontAttributeName: [NSFont systemFontOfSize:11 weight:NSFontWeightSemibold],
+                              NSForegroundColorAttributeName: [NSColor colorWithCalibratedRed:0.86 green:0.96 blue:1.0 alpha:0.92] };
+        NSSize sz = [hint sizeWithAttributes:ha];
+        [hint drawAtPoint:NSMakePoint((w - sz.width) * 0.5, h * 0.62) withAttributes:ha];
+    }
+}
+
+@end
+
 #pragma mark - Floating Mini-Games Panel Controller
 
 @interface MiniGamesWindowController () <NSWindowDelegate>
@@ -515,6 +1060,7 @@ typedef struct {
     NSView *_tttContainer;
     NSView *_memContainer;
     NSView *_fishContainer;
+    NSView *_breakerContainer;
 
     // Tic-Tac-Toe state
     NSSegmentedControl *_tttModeControl;
@@ -544,6 +1090,10 @@ typedef struct {
     // Catch the Fish Arena state
     NSTextField *_fishHUDLabel;
     CatchFishArenaView *_fishArena;
+
+    // Snowball Breaker state
+    NSTextField *_breakerHUDLabel;
+    SnowballBreakerView *_breakerView;
 }
 
 + (instancetype)shared {
@@ -606,7 +1156,7 @@ typedef struct {
     title.frame = NSMakeRect(40, 424, 320, 22);
     [bg addSubview:title];
 
-    _gameSwitch = [NSSegmentedControl segmentedControlWithLabels:@[@"❄️ Tic-Tac-Toe", @"🃏 Memory", @"🐟 Catch Fish"]
+    _gameSwitch = [NSSegmentedControl segmentedControlWithLabels:@[@"❄️ Tic-Tac-Toe", @"🃏 Memory", @"🐟 Catch Fish", @"🧱 Breaker"]
                                                     trackingMode:NSSegmentSwitchTrackingSelectOne
                                                           target:self
                                                           action:@selector(gameSwitchChanged:)];
@@ -619,6 +1169,7 @@ typedef struct {
     [self buildTicTacToeViewInParent:bg];
     [self buildMemoryViewInParent:bg];
     [self buildFishArenaViewInParent:bg];
+    [self buildBreakerViewInParent:bg];
 
     NSScreen *scr = [NSScreen mainScreen] ?: [NSScreen screens].firstObject;
     if (scr) {
@@ -642,6 +1193,7 @@ typedef struct {
 
 - (void)closePanel {
     [_fishArena stopRound];
+    [_breakerView stopGame];
     if (_panel && _panel.isVisible) {
         [_panel orderOut:nil];
     }
@@ -649,6 +1201,7 @@ typedef struct {
 
 - (void)windowWillClose:(NSNotification *)notification {
     [_fishArena stopRound];
+    [_breakerView stopGame];
 }
 
 - (void)gameSwitchChanged:(id)sender {
@@ -660,9 +1213,58 @@ typedef struct {
     _tttContainer.hidden = (sel != 0);
     _memContainer.hidden = (sel != 1);
     _fishContainer.hidden = (sel != 2);
+    _breakerContainer.hidden = (sel != 3);
     if (sel != 2) {
         [_fishArena stopRound];
     }
+    if (sel != 3) {
+        [_breakerView stopGame];
+    }
+}
+
+#pragma mark - Snowball Breaker Tab
+
+- (void)buildBreakerViewInParent:(NSView *)parent {
+    _breakerContainer = [[NSView alloc] initWithFrame:NSMakeRect(16, 12, 368, 370)];
+    _breakerContainer.hidden = YES;
+    [parent addSubview:_breakerContainer];
+
+    NSInteger best = [[NSUserDefaults standardUserDefaults] integerForKey:@"solstice_breaker_best_score"];
+    _breakerHUDLabel = [NSTextField labelWithString:[NSString stringWithFormat:@"❤️❤️❤️  •  Lvl 1  •  Score: 0  •  Best: %ld", (long)best]];
+    _breakerHUDLabel.font = [NSFont monospacedDigitSystemFontOfSize:11.5 weight:NSFontWeightSemibold];
+    _breakerHUDLabel.textColor = [NSColor colorWithCalibratedRed:0.84 green:0.95 blue:1.0 alpha:1.0];
+    _breakerHUDLabel.alignment = NSTextAlignmentCenter;
+    _breakerHUDLabel.frame = NSMakeRect(0, 346, 368, 18);
+    [_breakerContainer addSubview:_breakerHUDLabel];
+
+    _breakerView = [[SnowballBreakerView alloc] initWithFrame:NSMakeRect(0, 40, 368, 298)];
+    __weak typeof(self) weakSelf = self;
+    _breakerView.onHUDUpdate = ^(NSInteger score, NSInteger lives, NSInteger level) {
+        MiniGamesWindowController *s = weakSelf;
+        if (!s) return;
+        NSInteger bestNow = MAX(score, [[NSUserDefaults standardUserDefaults] integerForKey:@"solstice_breaker_best_score"]);
+        NSMutableString *hearts = [NSMutableString string];
+        for (NSInteger i = 0; i < lives; i++) [hearts appendString:@"❤️"];
+        if (lives == 0) [hearts appendString:@"💔"];
+        s->_breakerHUDLabel.stringValue = [NSString stringWithFormat:@"%@  •  Lvl %ld  •  Score: %ld  •  Best: %ld",
+                                           hearts, (long)level, (long)score, (long)bestNow];
+    };
+    _breakerView.onGameOver = ^(NSInteger score, NSInteger level) {
+        MiniGamesWindowController *s = weakSelf;
+        if (!s) return;
+        NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+        if (score > [d integerForKey:@"solstice_breaker_best_score"]) {
+            [d setInteger:score forKey:@"solstice_breaker_best_score"];
+        }
+        if (s.onScoresUpdated) s.onScoresUpdated();
+        if (s.onCatReaction) s.onCatReaction([NSString stringWithFormat:@"Nice! %ld pts (Lvl %ld) 🧱", (long)score, (long)level], YES);
+    };
+    [_breakerContainer addSubview:_breakerView];
+
+    NSButton *playBtn = [NSButton buttonWithTitle:@"▶ Play / Restart" target:_breakerView action:@selector(startNewGame)];
+    playBtn.bezelStyle = NSBezelStyleRounded;
+    playBtn.frame = NSMakeRect(104, 4, 160, 28);
+    [_breakerContainer addSubview:playBtn];
 }
 
 #pragma mark - Catch the Fish Tab

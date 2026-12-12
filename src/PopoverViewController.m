@@ -431,10 +431,11 @@ static const CGFloat kContentWidth = 296.0;
     memBtn.bezelStyle = NSBezelStyleRounded;
     [s addArrangedSubview:[self makePairRow:tttBtn right:memBtn]];
 
-    NSButton *fishBtn = [NSButton buttonWithTitle:@"🐟 Catch the Fish (Cat House Arena)" target:self action:@selector(catchFishClicked:)];
+    NSButton *fishBtn = [NSButton buttonWithTitle:@"🐟 Catch the Fish" target:self action:@selector(catchFishClicked:)];
     fishBtn.bezelStyle = NSBezelStyleRounded;
-    [fishBtn.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
-    [s addArrangedSubview:fishBtn];
+    NSButton *brkBtn = [NSButton buttonWithTitle:@"🧱 Snowball Breaker" target:self action:@selector(snowballBreakerClicked:)];
+    brkBtn.bezelStyle = NSBezelStyleRounded;
+    [s addArrangedSubview:[self makePairRow:fishBtn right:brkBtn]];
 
     NSTextField *boardTip = [NSTextField wrappingLabelWithString:@"Opens in a snow-free floating glass window above the snowfall without blocking your other apps."];
     boardTip.font = [NSFont systemFontOfSize:10.5];
@@ -469,10 +470,11 @@ static const CGFloat kContentWidth = 296.0;
     NSInteger tttW = [d integerForKey:@"solstice_ttt_wins"];
     NSInteger memB = [d integerForKey:@"solstice_memory_best_moves"];
     NSInteger fishB = [d integerForKey:@"solstice_fish_best_score"];
+    NSInteger brkB = [d integerForKey:@"solstice_breaker_best_score"];
     NSInteger sbB = [d integerForKey:@"solstice_snowball_best_score"];
     NSString *memStr = (memB > 0) ? [NSString stringWithFormat:@"%ld moves", (long)memB] : @"—";
-    _gamesScoresLabel.stringValue = [NSString stringWithFormat:@"❄️ Tic-Tac-Toe: %ld wins   •   🃏 Memory: %@\n🐟 Catch Fish: %ld pts   •   🎯 Snowballs: %ld pts",
-                                     (long)tttW, memStr, (long)fishB, (long)sbB];
+    _gamesScoresLabel.stringValue = [NSString stringWithFormat:@"❄️ Tic-Tac-Toe: %ld wins   •   🃏 Memory: %@\n🐟 Catch Fish: %ld pts   •   🧱 Breaker: %ld pts\n🎯 Snowballs: %ld pts",
+                                     (long)tttW, memStr, (long)fishB, (long)brkB, (long)sbB];
 }
 
 - (NSView *)buildLabsView {
@@ -807,6 +809,7 @@ static const CGFloat kContentWidth = 296.0;
 - (void)ticTacToeClicked:(id)sender { if (self.onTicTacToe) self.onTicTacToe(); }
 - (void)winterMemoryClicked:(id)sender { if (self.onWinterMemory) self.onWinterMemory(); }
 - (void)catchFishClicked:(id)sender { if (self.onCatchFish) self.onCatchFish(); }
+- (void)snowballBreakerClicked:(id)sender { if (self.onSnowballBreaker) self.onSnowballBreaker(); }
 - (void)dropTreatClicked:(id)sender { if (self.onDropTreat) self.onDropTreat(); }
 - (void)tornadoClicked:(id)sender { if (self.onSnowTornado) self.onSnowTornado(); }
 - (void)explosionClicked:(id)sender { if (self.onSnowExplosion) self.onSnowExplosion(); }
