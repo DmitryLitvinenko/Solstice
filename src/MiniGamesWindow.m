@@ -8,13 +8,23 @@
 
 typedef struct {
     CGFloat x, y, vy, wobble;
-    int kind; // 0 = silver fish (+10), 1 = gold fish (+25), 2 = ice snowball (-15)
+    int kind; // 0 = silver fish (+10), 1 = gold fish (+25), 2 = ice snowball (-15), 3 = clock (+5s), 4 = star shield (6s)
 } ArenaDrop;
 
 typedef struct {
     CGFloat x, y, age;
     int pts;
+    int tag; // 0 = points, 1 = +5s, 2 = shield, 3 = blocked
 } ArenaPop;
+
+typedef struct {
+    CGFloat x, y, vx, vy, age;
+    BOOL gold;
+} ArenaPuff;
+
+typedef struct {
+    CGFloat x, y, vy, size, phase;
+} ArenaFlake;
 
 @interface CatchFishArenaView : NSView
 @property (nonatomic, copy) void (^onHUDUpdate)(NSInteger score, NSInteger combo, CGFloat timeLeft, BOOL running, BOOL finished);
@@ -38,6 +48,9 @@ typedef struct {
     CGFloat _targetX;
     CGFloat _catDir;
     CGFloat _walkPhase;
+    CGFloat _animTime;
+    CGFloat _jumpTimer;
+    CGFloat _shieldTimer;
     CGFloat _fishMouthTimer;
     CGFloat _happyTimer;
     CGFloat _shakeTimer;
@@ -48,6 +61,11 @@ typedef struct {
 
     ArenaPop _pops[16];
     NSInteger _popCount;
+
+    ArenaPuff _puffs[28];
+    NSInteger _puffCount;
+
+    ArenaFlake _flakes[22];
 }
 
 - (BOOL)isFlipped { return YES; }
@@ -64,6 +82,13 @@ typedef struct {
         _targetX = _catX;
         _catDir = 1.0;
         _timeLeft = 30.0;
+        for (int i = 0; i < 22; i++) {
+            _flakes[i].x = ((CGFloat)arc4random() / (CGFloat)UINT32_MAX) * frame.size.width;
+            _flakes[i].y = ((CGFloat)arc4random() / (CGFloat)UINT32_MAX) * frame.size.height;
+            _flakes[i].vy = 18.0 + ((CGFloat)arc4random() / (CGFloat)UINT32_MAX) * 26.0;
+            _flakes[i].size = 1.5 + ((CGFloat)arc4random() / (CGFloat)UINT32_MAX) * 2.0;
+            _flakes[i].phase = ((CGFloat)arc4random() / (CGFloat)UINT32_MAX) * 6.28;
+        }
     }
     return self;
 }
@@ -108,7 +133,10 @@ typedef struct {
     _combo = 0;
     _dropCount = 0;
     _popCount = 0;
+    _puffCount = 0;
     _spawnTimer = 0.2;
+    _jumpTimer = 0.0;
+    _shieldTimer = 0.0;
     _fishMouthTimer = 0.0;
     _happyTimer = 0.0;
     _shakeTimer = 0.0;
@@ -134,9 +162,18 @@ typedef struct {
     _running = NO;
 }
 
-- (void)addPop:(int)pts atX:(CGFloat)x y:(CGFloat)y {
+- (void)addPop:(int)pts tag:(int)tag atX:(CGFloat)x y:(CGFloat)y {
     if (_popCount >= 16) return;
-    _pops[_popCount++] = (ArenaPop){ x, y, 0.0, pts };
+    _pops[_popCount++] = (ArenaPop){ x, y, 0.0, pts, tag };
+}
+
+- (void)spawnPuffsAtX:(CGFloat)x y:(CGFloat)y count:(int)count gold:(BOOL)gold {
+    for (int k = 0; k < count; k++) {
+        if (_puffCount >= 28) break;
+        CGFloat ang = ((CGFloat)arc4random_uniform(628)) * 0.01;
+        CGFloat spd = 40.0 + (CGFloat)arc4random_uniform(85);
+        _puffs[_puffCount++] = (ArenaPuff){ x, y, cos(ang) * spd, sin(ang) * spd - 20.0, 0.0, gold };
+    }
 }
 
 - (void)tick {
@@ -146,66 +183,138 @@ typedef struct {
 
     if (!_running) return;
 
+    _animTime += dt;
     _timeLeft = MAX(0.0, _timeLeft - dt);
+    _jumpTimer = MAX(0.0, _jumpTimer - dt);
+    _shieldTimer = MAX(0.0, _shieldTimer - dt);
     _fishMouthTimer = MAX(0.0, _fishMouthTimer - dt);
     _happyTimer = MAX(0.0, _happyTimer - dt);
     _shakeTimer = MAX(0.0, _shakeTimer - dt);
+
+    CGFloat w = self.bounds.size.width;
+    CGFloat h = self.bounds.size.height;
+
+    // Gentle ambient snowfall inside the arena
+    for (int i = 0; i < 22; i++) {
+        _flakes[i].y += _flakes[i].vy * dt;
+        _flakes[i].phase += dt * 1.8;
+        _flakes[i].x += sin(_flakes[i].phase) * 10.0 * dt;
+        if (_flakes[i].y > h - 18.0) {
+            _flakes[i].y = -4.0;
+            _flakes[i].x = ((CGFloat)arc4random() / (CGFloat)UINT32_MAX) * w;
+        }
+    }
 
     // Responsive cat movement following mouse X inside the arena
     CGFloat dx = _targetX - _catX;
     if (fabs(dx) > 2.5) {
         _catDir = (dx >= 0.0) ? 1.0 : -1.0;
-        CGFloat step = MAX(-340.0 * dt, MIN(340.0 * dt, dx * 14.0 * dt));
-        _catX = MAX(32.0, MIN(self.bounds.size.width - 32.0, _catX + step));
+        CGFloat step = MAX(-370.0 * dt, MIN(370.0 * dt, dx * 15.0 * dt));
+        _catX = MAX(32.0, MIN(w - 32.0, _catX + step));
         _walkPhase += dt * 15.0;
     }
 
-    // Spawn falling fish & snowball hazards
+    // Fish Frenzy in the final 7 seconds!
+    BOOL frenzy = (_timeLeft <= 7.0);
+
+    // Spawn falling fish, snowballs & special bonuses
     _spawnTimer -= dt;
     if (_spawnTimer <= 0.0 && _dropCount < 32) {
-        _spawnTimer = 0.34 + ((CGFloat)arc4random() / (CGFloat)UINT32_MAX) * 0.24;
-        CGFloat rx = 24.0 + ((CGFloat)arc4random() / (CGFloat)UINT32_MAX) * (self.bounds.size.width - 48.0);
+        CGFloat baseDelay = frenzy ? 0.19 : 0.34;
+        _spawnTimer = baseDelay + ((CGFloat)arc4random() / (CGFloat)UINT32_MAX) * (frenzy ? 0.14 : 0.22);
+        CGFloat rx = 26.0 + ((CGFloat)arc4random() / (CGFloat)UINT32_MAX) * (w - 52.0);
         uint32_t roll = arc4random_uniform(100);
-        int kind = (roll < 58) ? 0 : ((roll < 76) ? 1 : 2);
-        CGFloat vy = (kind == 1) ? 165.0 : ((kind == 2) ? 150.0 : 125.0);
+        int kind = 0;
+        if (frenzy) {
+            kind = (roll < 52) ? 0 : ((roll < 82) ? 1 : 2);
+        } else {
+            if (roll < 52)      kind = 0; // Silver fish
+            else if (roll < 70) kind = 1; // Gold fish
+            else if (roll < 90) kind = 2; // Snowball hazard
+            else if (roll < 95) kind = 3; // +5s Clock snowflake
+            else                kind = 4; // Star shield
+        }
+        CGFloat vy = (kind == 1) ? 168.0 : ((kind == 2) ? 152.0 : ((kind >= 3) ? 140.0 : 126.0));
         vy += ((CGFloat)arc4random() / (CGFloat)UINT32_MAX) * 35.0;
         _drops[_dropCount++] = (ArenaDrop){ rx, -12.0, vy, ((CGFloat)arc4random() / (CGFloat)UINT32_MAX) * 6.28, kind };
     }
 
-    CGFloat groundY = self.bounds.size.height - 20.0;
+    CGFloat groundY = h - 22.0;
     for (NSInteger i = _dropCount - 1; i >= 0; i--) {
         _drops[i].y += _drops[i].vy * dt;
         _drops[i].wobble += dt * 5.0;
         _drops[i].x += sin(_drops[i].wobble) * 18.0 * dt;
 
-        if (fabs(_drops[i].x - _catX) < 30.0 && fabs(_drops[i].y - (groundY - 18.0)) < 26.0) {
-            if (_drops[i].kind == 2) {
-                _combo = 0;
-                _score = MAX(0, _score - 15);
-                _shakeTimer = 0.4;
-                [self addPop:-15 atX:_drops[i].x y:_drops[i].y - 10.0];
+        if (fabs(_drops[i].x - _catX) < 32.0 && fabs(_drops[i].y - (groundY - 22.0)) < 30.0) {
+            int k = _drops[i].kind;
+            if (k == 2) {
+                if (_shieldTimer > 0.0) {
+                    [self spawnPuffsAtX:_drops[i].x y:_drops[i].y count:6 gold:YES];
+                    [self addPop:0 tag:3 atX:_drops[i].x y:_drops[i].y - 10.0];
+                    [[WinterAudioEngine shared] playGameChimeWithPitch:740.0f];
+                } else {
+                    _combo = 0;
+                    _score = MAX(0, _score - 15);
+                    _shakeTimer = 0.48;
+                    [self spawnPuffsAtX:_drops[i].x y:_drops[i].y count:9 gold:NO];
+                    [self addPop:-15 tag:0 atX:_drops[i].x y:_drops[i].y - 10.0];
+                    [[WinterAudioEngine shared] playGameChimeWithPitch:220.0f];
+                }
+            } else if (k == 3) {
+                _timeLeft = MIN(45.0, _timeLeft + 5.0);
+                _jumpTimer = 0.26;
+                _happyTimer = 0.85;
+                [self spawnPuffsAtX:_drops[i].x y:_drops[i].y count:6 gold:NO];
+                [self addPop:5 tag:1 atX:_drops[i].x y:_drops[i].y - 12.0];
+                [[WinterAudioEngine shared] playGameChimeWithPitch:880.0f];
+            } else if (k == 4) {
+                _shieldTimer = 6.0;
+                _jumpTimer = 0.28;
+                _happyTimer = 0.90;
+                [self spawnPuffsAtX:_drops[i].x y:_drops[i].y count:8 gold:YES];
+                [self addPop:0 tag:2 atX:_drops[i].x y:_drops[i].y - 12.0];
+                [[WinterAudioEngine shared] playGameChimeWithPitch:987.77f];
             } else {
                 _combo++;
-                int pts = (_drops[i].kind == 1 ? 25 : 10) + (int)MIN(10, (_combo - 1) * 2);
+                int basePts = (k == 1 ? 25 : 10) + (int)MIN(10, (_combo - 1) * 2);
+                int pts = frenzy ? (basePts * 2) : basePts;
                 _score += pts;
+                _jumpTimer = 0.26;
                 _fishMouthTimer = 0.85;
                 _happyTimer = 0.85;
-                [self addPop:pts atX:_drops[i].x y:_drops[i].y - 12.0];
-                if (_drops[i].kind == 1) [[WinterAudioEngine shared] playCatPurr];
+                [self addPop:pts tag:0 atX:_drops[i].x y:_drops[i].y - 12.0];
+                if (k == 1) {
+                    [self spawnPuffsAtX:_drops[i].x y:_drops[i].y count:7 gold:YES];
+                    [[WinterAudioEngine shared] playCatPurr];
+                    [[WinterAudioEngine shared] playGameChimeWithPitch:783.99f];
+                } else {
+                    float pitch = 523.25f + (float)MIN(8, _combo) * 38.0f;
+                    [[WinterAudioEngine shared] playGameChimeWithPitch:pitch];
+                }
             }
             _drops[i] = _drops[--_dropCount];
             continue;
         }
-        if (_drops[i].y > self.bounds.size.height + 16.0) {
+        if (_drops[i].y > h + 16.0) {
             _drops[i] = _drops[--_dropCount];
         }
     }
 
     for (NSInteger i = _popCount - 1; i >= 0; i--) {
         _pops[i].age += dt;
-        _pops[i].y -= 36.0 * dt;
-        if (_pops[i].age > 0.75) {
+        _pops[i].y -= 38.0 * dt;
+        if (_pops[i].age > 0.80) {
             _pops[i] = _pops[--_popCount];
+        }
+    }
+
+    for (NSInteger i = _puffCount - 1; i >= 0; i--) {
+        _puffs[i].x += _puffs[i].vx * dt;
+        _puffs[i].y += _puffs[i].vy * dt;
+        _puffs[i].vy += 170.0 * dt;
+        _puffs[i].age += dt;
+        if (_puffs[i].age > 0.45) {
+            _puffs[i] = _puffs[--_puffCount];
         }
     }
 
@@ -278,14 +387,41 @@ typedef struct {
     CGContextAddLineToPoint(ctx, 30, -34);
     CGContextStrokePath(ctx);
 
+    // Twinkling mini fairy lights strung along the snowy eaves!
+    static const CGFloat bulbRGB[5][3] = {
+        {1.0, 0.34, 0.34}, {1.0, 0.84, 0.28}, {0.34, 0.92, 0.56}, {0.42, 0.80, 1.0}, {1.0, 0.50, 0.82}
+    };
+    for (int b = 0; b < 5; b++) {
+        CGFloat bx = -22.0 + b * 11.0;
+        CGFloat by = -32.5 + sin((CGFloat)b * 0.75) * 1.6;
+        CGFloat pulse = 0.62 + 0.38 * sin(_animTime * 4.5 + b * 1.4);
+        const CGFloat *c = bulbRGB[b];
+        CGContextSetRGBFillColor(ctx, c[0], c[1], c[2], 0.30 * pulse);
+        CGContextFillEllipseInRect(ctx, CGRectMake(bx - 4.2, by - 4.2, 8.4, 8.4));
+        CGContextSetRGBFillColor(ctx, c[0], c[1], c[2], 0.95);
+        CGContextFillEllipseInRect(ctx, CGRectMake(bx - 1.8, by - 1.8, 3.6, 3.6));
+    }
+
     CGContextRestoreGState(ctx);
 }
 
 - (void)drawArenaBengalAtX:(CGFloat)cx y:(CGFloat)cy inContext:(CGContextRef)ctx {
     CGContextSaveGState(ctx);
     CGFloat bob = fabs(sin(_walkPhase)) * 2.0;
-    CGFloat shake = (_shakeTimer > 0.0) ? sin(_shakeTimer * 45.0) * 3.5 : 0.0;
-    CGContextTranslateCTM(ctx, cx + shake, cy - bob);
+    CGFloat jumpY = (_jumpTimer > 0.0) ? sin((_jumpTimer / 0.28) * M_PI) * 16.0 : 0.0;
+    CGFloat shake = (_shakeTimer > 0.0) ? sin(_shakeTimer * 48.0) * 4.0 : 0.0;
+    CGContextTranslateCTM(ctx, cx + shake, cy - bob - jumpY);
+
+    // Golden star-shield aura around the cat!
+    if (_shieldTimer > 0.0) {
+        CGFloat pulse = 0.55 + 0.45 * sin(_animTime * 8.0);
+        CGContextSetRGBFillColor(ctx, 1.0, 0.86, 0.30, 0.14 * pulse);
+        CGContextFillEllipseInRect(ctx, CGRectMake(-28, -42, 56, 48));
+        CGContextSetRGBStrokeColor(ctx, 1.0, 0.90, 0.42, 0.78 * pulse);
+        CGContextSetLineWidth(ctx, 1.6);
+        CGContextStrokeEllipseInRect(ctx, CGRectMake(-28, -42, 56, 48));
+    }
+
     CGContextScaleCTM(ctx, _catDir * 1.12, 1.12);
 
     // Contact shadow
@@ -332,8 +468,15 @@ typedef struct {
     CGPathMoveToPoint(ears, NULL, hx + 1, hy - 6); CGPathAddLineToPoint(ears, NULL, hx + 7, hy - 13); CGPathAddLineToPoint(ears, NULL, hx + 8, hy - 3); CGPathCloseSubpath(ears);
     CGContextAddPath(ctx, ears); CGContextFillPath(ctx); CGPathRelease(ears);
 
-    // Emerald eyes (or happy ^_^ when catching fish!)
-    if (_happyTimer > 0.0) {
+    // Emerald eyes (shocked o_o on snowball hit, happy ^_^ when catching fish!)
+    if (_shakeTimer > 0.0) {
+        CGContextSetRGBFillColor(ctx, 1.0, 1.0, 1.0, 1.0);
+        CGContextFillEllipseInRect(ctx, CGRectMake(hx - 4.0, hy - 3.0, 4.2, 4.2));
+        CGContextFillEllipseInRect(ctx, CGRectMake(hx + 2.0, hy - 3.0, 4.2, 4.2));
+        CGContextSetRGBFillColor(ctx, 0.08, 0.10, 0.12, 1.0);
+        CGContextFillEllipseInRect(ctx, CGRectMake(hx - 2.6, hy - 1.6, 1.6, 1.6));
+        CGContextFillEllipseInRect(ctx, CGRectMake(hx + 3.4, hy - 1.6, 1.6, 1.6));
+    } else if (_happyTimer > 0.0) {
         CGContextSetRGBStrokeColor(ctx, 0.12, 0.14, 0.16, 1.0);
         CGContextSetLineWidth(ctx, 1.5);
         CGContextAddArc(ctx, hx - 2.0, hy, 2.1, M_PI + 0.2, 2.0 * M_PI - 0.2, 0);
@@ -435,7 +578,13 @@ typedef struct {
     CGContextFillPath(ctx);
     CGPathRelease(hill);
 
-    // 5. Falling fish & ice snowballs
+    // 4.5. Gentle drifting snow inside the arena
+    CGContextSetRGBFillColor(ctx, 0.95, 0.98, 1.0, 0.55);
+    for (int i = 0; i < 22; i++) {
+        CGContextFillEllipseInRect(ctx, CGRectMake(_flakes[i].x, _flakes[i].y, _flakes[i].size, _flakes[i].size));
+    }
+
+    // 5. Falling fish, ice snowballs, +5s clocks & star shields
     for (NSInteger i = 0; i < _dropCount; i++) {
         ArenaDrop d = _drops[i];
         CGContextSaveGState(ctx);
@@ -449,6 +598,22 @@ typedef struct {
             CGContextSetRGBStrokeColor(ctx, 0.28, 0.65, 0.98, 0.95);
             CGContextSetLineWidth(ctx, 1.4);
             CGContextStrokeEllipseInRect(ctx, CGRectMake(-8, -8, 16, 16));
+        } else if (d.kind == 3) {
+            // +5s Time Snowflake
+            CGContextSetRGBFillColor(ctx, 0.32, 0.88, 1.0, 0.32);
+            CGContextFillEllipseInRect(ctx, CGRectMake(-13, -13, 26, 26));
+            CGContextSetRGBFillColor(ctx, 0.20, 0.72, 0.96, 0.96);
+            CGContextFillEllipseInRect(ctx, CGRectMake(-9.5, -9.5, 19, 19));
+            NSDictionary *ta = @{ NSFontAttributeName: [NSFont boldSystemFontOfSize:9], NSForegroundColorAttributeName: [NSColor whiteColor] };
+            [@"+5s" drawAtPoint:NSMakePoint(-8.5, -5.5) withAttributes:ta];
+        } else if (d.kind == 4) {
+            // Star Shield bonus
+            CGContextSetRGBFillColor(ctx, 1.0, 0.86, 0.28, 0.35);
+            CGContextFillEllipseInRect(ctx, CGRectMake(-13, -13, 26, 26));
+            CGContextSetRGBFillColor(ctx, 1.0, 0.80, 0.22, 0.98);
+            CGContextFillEllipseInRect(ctx, CGRectMake(-9.5, -9.5, 19, 19));
+            NSDictionary *sa = @{ NSFontAttributeName: [NSFont boldSystemFontOfSize:10.5], NSForegroundColorAttributeName: [NSColor colorWithCalibratedWhite:0.1 alpha:1.0] };
+            [@"★" drawAtPoint:NSMakePoint(-4.8, -6.5) withAttributes:sa];
         } else {
             BOOL gold = (d.kind == 1);
             CGContextRotateCTM(ctx, M_PI * 0.48 + sin(d.wobble) * 0.2);
@@ -474,16 +639,47 @@ typedef struct {
     // 6. Silver Bengal cat running between the cat houses!
     [self drawArenaBengalAtX:_catX y:groundY inContext:ctx];
 
-    // 7. Score popups
+    // 6.5. Snow & sparkle burst puffs
+    for (NSInteger i = 0; i < _puffCount; i++) {
+        ArenaPuff pf = _puffs[i];
+        CGFloat a = MAX(0.0, 1.0 - pf.age / 0.45);
+        if (pf.gold) CGContextSetRGBFillColor(ctx, 1.0, 0.88, 0.34, a);
+        else         CGContextSetRGBFillColor(ctx, 0.95, 0.98, 1.0, a);
+        CGContextFillEllipseInRect(ctx, CGRectMake(pf.x - 2.4, pf.y - 2.4, 4.8, 4.8));
+    }
+
+    // 7. Score popups & Fish Frenzy banner
     for (NSInteger i = 0; i < _popCount; i++) {
         ArenaPop p = _pops[i];
-        CGFloat a = MAX(0.0, 1.0 - p.age / 0.75);
-        NSString *txt = (p.pts > 0) ? [NSString stringWithFormat:@"+%d 🐟", p.pts] : @"-15 ❄️";
-        NSColor *col = (p.pts >= 25) ? [NSColor colorWithCalibratedRed:1.0 green:0.88 blue:0.30 alpha:a]
-                     : (p.pts > 0)   ? [NSColor colorWithCalibratedRed:0.65 green:0.98 blue:0.82 alpha:a]
-                                     : [NSColor colorWithCalibratedRed:1.0 green:0.52 blue:0.52 alpha:a];
+        CGFloat a = MAX(0.0, 1.0 - p.age / 0.80);
+        NSString *txt;
+        NSColor *col;
+        if (p.tag == 1) {
+            txt = @"+5s ⏰";
+            col = [NSColor colorWithCalibratedRed:0.45 green:0.92 blue:1.0 alpha:a];
+        } else if (p.tag == 2) {
+            txt = @"★ Shield!";
+            col = [NSColor colorWithCalibratedRed:1.0 green:0.88 blue:0.32 alpha:a];
+        } else if (p.tag == 3) {
+            txt = @"🛡️ Blocked!";
+            col = [NSColor colorWithCalibratedRed:1.0 green:0.92 blue:0.55 alpha:a];
+        } else {
+            txt = (p.pts > 0) ? [NSString stringWithFormat:@"+%d 🐟", p.pts] : @"-15 ❄️";
+            col = (p.pts >= 25) ? [NSColor colorWithCalibratedRed:1.0 green:0.88 blue:0.30 alpha:a]
+                : (p.pts > 0)   ? [NSColor colorWithCalibratedRed:0.65 green:0.98 blue:0.82 alpha:a]
+                                : [NSColor colorWithCalibratedRed:1.0 green:0.52 blue:0.52 alpha:a];
+        }
         NSDictionary *attrs = @{ NSFontAttributeName: [NSFont boldSystemFontOfSize:11], NSForegroundColorAttributeName: col };
-        [txt drawAtPoint:NSMakePoint(p.x - 16, p.y) withAttributes:attrs];
+        [txt drawAtPoint:NSMakePoint(p.x - 18, p.y) withAttributes:attrs];
+    }
+
+    if (_running && _timeLeft <= 7.0) {
+        CGFloat pulse = 0.65 + 0.35 * sin(_animTime * 10.0);
+        NSString *fr = @"✨ FISH FRENZY ×2! ✨";
+        NSDictionary *fa = @{ NSFontAttributeName: [NSFont boldSystemFontOfSize:12],
+                              NSForegroundColorAttributeName: [NSColor colorWithCalibratedRed:1.0 green:0.88 blue:0.30 alpha:pulse] };
+        NSSize fsz = [fr sizeWithAttributes:fa];
+        [fr drawAtPoint:NSMakePoint((w - fsz.width) * 0.5, 8.0) withAttributes:fa];
     }
 
     // 8. Start / Time's Up overlay banner inside arena
@@ -508,6 +704,7 @@ typedef struct {
 
 typedef struct {
     CGFloat x, y, vx, vy;
+    CGFloat trailX[5], trailY[5];
     BOOL active;
 } BreakerBall;
 
@@ -519,7 +716,7 @@ typedef struct {
 
 typedef struct {
     CGFloat x, y, vy;
-    int kind; // 0 = Wide Paddle, 1 = Multi-Ball, 2 = Extra Life
+    int kind; // 0 = Wide Paddle, 1 = Multi-Ball, 2 = Extra Life, 3 = Fireball Pierce, 4 = Slow-Mo
     BOOL active;
 } BreakerPower;
 
@@ -553,6 +750,11 @@ static const int kBrkCols = 8;
     CGFloat _paddleX;
     CGFloat _targetX;
     CGFloat _wideTimer;
+    CGFloat _fireTimer;
+    CGFloat _slowTimer;
+    CGFloat _paddleFlash;
+    CGFloat _screenShake;
+    NSInteger _hitCombo;
 
     BreakerBall _balls[3];
     BreakerBrick _bricks[kBrkRows][kBrkCols];
@@ -619,12 +821,49 @@ static const int kBrkCols = 8;
 }
 
 - (void)buildLevel:(NSInteger)lvl {
+    // Pattern cycles through 4 festive winter layouts:
+    // 1: Classic Wall, 2: Christmas Tree, 3: Snowflake Diamond, 4: Ice Fortress
+    static const int treeMap[5][8] = {
+        {0,0,0,2,2,0,0,0},
+        {0,0,1,1,1,1,0,0},
+        {0,1,1,2,2,1,1,0},
+        {1,1,1,1,1,1,1,1},
+        {0,0,0,1,1,0,0,0}
+    };
+    static const int diamondMap[5][8] = {
+        {0,0,1,2,2,1,0,0},
+        {0,1,2,1,1,2,1,0},
+        {1,2,1,2,2,1,2,1},
+        {0,1,2,1,1,2,1,0},
+        {0,0,1,1,1,1,0,0}
+    };
+    static const int fortMap[5][8] = {
+        {2,0,2,2,2,2,0,2},
+        {2,1,1,1,1,1,1,2},
+        {1,1,2,1,1,2,1,1},
+        {1,1,1,1,1,1,1,1},
+        {2,2,0,1,1,0,2,2}
+    };
+    NSInteger pat = (lvl - 1) % 4;
     for (int r = 0; r < kBrkRows; r++) {
         for (int c = 0; c < kBrkCols; c++) {
-            int hp = (r == 0 || (lvl >= 2 && r == 1 && ((c + (int)lvl) % 2 == 0))) ? 2 : 1;
+            int hp = 1;
+            int colIdx = r;
+            if (pat == 0) {
+                hp = (r == 0) ? 2 : 1;
+            } else if (pat == 1) {
+                hp = treeMap[r][c];
+                colIdx = (r == 0) ? 3 : ((r == 4) ? 2 : ((hp == 2) ? 2 : 4));
+            } else if (pat == 2) {
+                hp = diamondMap[r][c];
+                colIdx = (hp == 2) ? 0 : 1;
+            } else {
+                hp = fortMap[r][c];
+                colIdx = (hp == 2) ? 0 : ((r == 2) ? 3 : 2);
+            }
             _bricks[r][c].hp = hp;
             _bricks[r][c].maxHP = hp;
-            _bricks[r][c].colorIdx = r;
+            _bricks[r][c].colorIdx = colIdx;
         }
     }
     for (int i = 0; i < 8; i++) _powers[i].active = NO;
@@ -637,8 +876,13 @@ static const int kBrkCols = 8;
     _balls[0].y = padY - 10.0;
     _balls[0].vx = 0.0;
     _balls[0].vy = 0.0;
+    for (int t = 0; t < 5; t++) {
+        _balls[0].trailX[t] = _balls[0].x;
+        _balls[0].trailY[t] = _balls[0].y;
+    }
     _balls[0].active = YES;
     _ballStuck = YES;
+    _hitCombo = 0;
 }
 
 - (void)launchStuckBall {
@@ -657,6 +901,11 @@ static const int kBrkCols = 8;
     _lives = 3;
     _level = 1;
     _wideTimer = 0.0;
+    _fireTimer = 0.0;
+    _slowTimer = 0.0;
+    _paddleFlash = 0.0;
+    _screenShake = 0.0;
+    _hitCombo = 0;
     _sparkCount = 0;
     _paddleX = self.bounds.size.width * 0.5;
     _targetX = _paddleX;
@@ -701,7 +950,7 @@ static const int kBrkCols = 8;
 }
 
 - (void)maybeSpawnPowerAtX:(CGFloat)x y:(CGFloat)y {
-    if (arc4random_uniform(100) >= 20) return;
+    if (arc4random_uniform(100) >= 24) return;
     for (int i = 0; i < 8; i++) {
         if (!_powers[i].active) {
             _powers[i].active = YES;
@@ -709,7 +958,11 @@ static const int kBrkCols = 8;
             _powers[i].y = y;
             _powers[i].vy = 92.0;
             uint32_t roll = arc4random_uniform(100);
-            _powers[i].kind = (roll < 48) ? 0 : (roll < 88 ? 1 : 2);
+            if (roll < 28)      _powers[i].kind = 0; // Wide paddle
+            else if (roll < 56) _powers[i].kind = 1; // Multi-ball
+            else if (roll < 76) _powers[i].kind = 3; // Fireball pierce
+            else if (roll < 90) _powers[i].kind = 4; // Slow-Mo
+            else                _powers[i].kind = 2; // Extra life
             break;
         }
     }
@@ -746,7 +999,13 @@ static const int kBrkCols = 8;
     CGFloat padY = h - 24.0;
     CGFloat rBall = 5.5;
 
-    if (_wideTimer > 0.0) _wideTimer = MAX(0.0, _wideTimer - dt);
+    if (_wideTimer > 0.0)   _wideTimer   = MAX(0.0, _wideTimer - dt);
+    if (_fireTimer > 0.0)   _fireTimer   = MAX(0.0, _fireTimer - dt);
+    if (_slowTimer > 0.0)   _slowTimer   = MAX(0.0, _slowTimer - dt);
+    if (_paddleFlash > 0.0) _paddleFlash = MAX(0.0, _paddleFlash - dt);
+    if (_screenShake > 0.0) _screenShake = MAX(0.0, _screenShake - dt);
+
+    CGFloat speedMul = (_slowTimer > 0.0) ? 0.72 : 1.0;
 
     // Smooth paddle tracking
     CGFloat dx = _targetX - _paddleX;
@@ -768,8 +1027,15 @@ static const int kBrkCols = 8;
         for (int b = 0; b < 3; b++) {
             if (!_balls[b].active) continue;
             BreakerBall *ball = &_balls[b];
-            ball->x += ball->vx * dt;
-            ball->y += ball->vy * dt;
+            for (int t = 4; t > 0; t--) {
+                ball->trailX[t] = ball->trailX[t - 1];
+                ball->trailY[t] = ball->trailY[t - 1];
+            }
+            ball->trailX[0] = ball->x;
+            ball->trailY[0] = ball->y;
+
+            ball->x += ball->vx * dt * speedMul;
+            ball->y += ball->vy * dt * speedMul;
 
             // Wall bounces
             if (ball->x < rBall + 2.0) { ball->x = rBall + 2.0; ball->vx = fabs(ball->vx); }
@@ -790,30 +1056,42 @@ static const int kBrkCols = 8;
                 ball->vx = cos(ang) * spd;
                 ball->vy = sin(ang) * spd;
                 ball->y = padY - rBall - 0.5;
+                _paddleFlash = 0.14;
+                _hitCombo = 0;
+                [[WinterAudioEngine shared] playGameChimeWithPitch:310.0f];
             }
 
-            // Brick collisions
+            // Brick collisions (Fireball pierces straight through!)
             BOOL hitBrick = NO;
-            for (int r = 0; r < kBrkRows && !hitBrick; r++) {
-                for (int c = 0; c < kBrkCols && !hitBrick; c++) {
+            BOOL piercing = (_fireTimer > 0.0);
+            for (int r = 0; r < kBrkRows && (!hitBrick || piercing); r++) {
+                for (int c = 0; c < kBrkCols && (!hitBrick || piercing); c++) {
                     if (_bricks[r][c].hp <= 0) continue;
                     CGFloat bx = marginX + c * (bw + gap);
                     CGFloat by = topOffset + r * (bh + gap);
                     if (ball->x + rBall >= bx && ball->x - rBall <= bx + bw &&
                         ball->y + rBall >= by && ball->y - rBall <= by + bh) {
                         hitBrick = YES;
-                        CGFloat overlapL = (ball->x + rBall) - bx;
-                        CGFloat overlapR = (bx + bw) - (ball->x - rBall);
-                        CGFloat overlapT = (ball->y + rBall) - by;
-                        CGFloat overlapB = (by + bh) - (ball->y - rBall);
-                        CGFloat minX = MIN(overlapL, overlapR);
-                        CGFloat minY = MIN(overlapT, overlapB);
-                        if (minX < minY) ball->vx = -ball->vx;
-                        else             ball->vy = -ball->vy;
+                        if (!piercing) {
+                            CGFloat overlapL = (ball->x + rBall) - bx;
+                            CGFloat overlapR = (bx + bw) - (ball->x - rBall);
+                            CGFloat overlapT = (ball->y + rBall) - by;
+                            CGFloat overlapB = (by + bh) - (ball->y - rBall);
+                            CGFloat minX = MIN(overlapL, overlapR);
+                            CGFloat minY = MIN(overlapT, overlapB);
+                            if (minX < minY) ball->vx = -ball->vx;
+                            else             ball->vy = -ball->vy;
+                        }
 
-                        _bricks[r][c].hp--;
+                        int prevMax = _bricks[r][c].maxHP;
+                        _bricks[r][c].hp = piercing ? 0 : (_bricks[r][c].hp - 1);
+                        _hitCombo++;
+                        static const float scaleNotes[8] = { 440.0f, 493.88f, 523.25f, 587.33f, 659.25f, 783.99f, 880.0f, 987.77f };
+                        [[WinterAudioEngine shared] playGameChimeWithPitch:scaleNotes[MIN(7, _hitCombo - 1)]];
+
                         if (_bricks[r][c].hp <= 0) {
-                            _score += (r == 0 ? 25 : 10);
+                            _score += (prevMax == 2 ? 25 : 10);
+                            if (prevMax == 2) _screenShake = 0.14;
                             [self spawnSparksAtX:(bx + bw * 0.5) y:(by + bh * 0.5) colorIdx:_bricks[r][c].colorIdx];
                             [self maybeSpawnPowerAtX:(bx + bw * 0.5) y:(by + bh * 0.5)];
                         } else {
@@ -872,12 +1150,18 @@ static const int kBrkCols = 8;
             int k = _powers[i].kind;
             _powers[i].active = NO;
             _score += 15;
+            _screenShake = 0.10;
+            [[WinterAudioEngine shared] playGameChimeWithPitch:880.0f];
             if (k == 0) {
                 _wideTimer = 10.0;
             } else if (k == 1) {
                 [self spawnExtraBall];
             } else if (k == 2) {
                 _lives = MIN(3, _lives + 1);
+            } else if (k == 3) {
+                _fireTimer = 6.5;
+            } else if (k == 4) {
+                _slowTimer = 7.0;
             }
         } else if (_powers[i].y > h + 16.0) {
             _powers[i].active = NO;
@@ -905,7 +1189,13 @@ static const int kBrkCols = 8;
     CGFloat w = self.bounds.size.width;
     CGFloat h = self.bounds.size.height;
 
-    // 1. Deep winter sky backdrop
+    // 1. Deep winter sky backdrop (with subtle micro-shake on crystal shatter!)
+    CGContextSaveGState(ctx);
+    if (_screenShake > 0.0) {
+        CGFloat sx = sin(_screenShake * 110.0) * 2.4;
+        CGFloat sy = cos(_screenShake * 95.0) * 1.8;
+        CGContextTranslateCTM(ctx, sx, sy);
+    }
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGFloat skyComps[8] = { 0.06, 0.11, 0.22, 1.0, 0.12, 0.20, 0.36, 1.0 };
     CGFloat locs[2] = { 0.0, 1.0 };
@@ -969,27 +1259,33 @@ static const int kBrkCols = 8;
     for (int i = 0; i < 8; i++) {
         if (!_powers[i].active) continue;
         BreakerPower p = _powers[i];
-        CGFloat pw = 24.0, ph = 13.0;
-        CGPathRef cp = CGPathCreateWithRoundedRect(CGRectMake(p.x - pw * 0.5, p.y - ph * 0.5, pw, ph), 6.5, 6.5, NULL);
-        if (p.kind == 0)      CGContextSetRGBFillColor(ctx, 0.98, 0.78, 0.24, 0.96);
-        else if (p.kind == 1) CGContextSetRGBFillColor(ctx, 0.40, 0.85, 1.00, 0.96);
-        else                  CGContextSetRGBFillColor(ctx, 0.96, 0.36, 0.44, 0.96);
+        CGFloat pw = 26.0, ph = 14.0;
+        CGPathRef cp = CGPathCreateWithRoundedRect(CGRectMake(p.x - pw * 0.5, p.y - ph * 0.5, pw, ph), 7.0, 7.0, NULL);
+        if (p.kind == 0)      CGContextSetRGBFillColor(ctx, 0.98, 0.78, 0.24, 0.96); // Wide
+        else if (p.kind == 1) CGContextSetRGBFillColor(ctx, 0.40, 0.85, 1.00, 0.96); // Multi
+        else if (p.kind == 2) CGContextSetRGBFillColor(ctx, 0.96, 0.36, 0.44, 0.96); // Life
+        else if (p.kind == 3) CGContextSetRGBFillColor(ctx, 1.00, 0.48, 0.16, 0.98); // Fireball
+        else                  CGContextSetRGBFillColor(ctx, 0.44, 0.90, 0.64, 0.96); // Slow-Mo
         CGContextAddPath(ctx, cp);
         CGContextFillPath(ctx);
         CGPathRelease(cp);
 
-        NSString *sym = (p.kind == 0) ? @"↔" : (p.kind == 1 ? @"×2" : @"♥");
+        NSString *sym = (p.kind == 0) ? @"↔" : (p.kind == 1 ? @"×2" : (p.kind == 2 ? @"♥" : (p.kind == 3 ? @"🔥" : @"🐢")));
         NSDictionary *pa = @{ NSFontAttributeName: [NSFont boldSystemFontOfSize:9.5], NSForegroundColorAttributeName: [NSColor colorWithCalibratedWhite:0.08 alpha:1.0] };
         NSSize sz = [sym sizeWithAttributes:pa];
         [sym drawAtPoint:NSMakePoint(p.x - sz.width * 0.5, p.y - sz.height * 0.5) withAttributes:pa];
     }
 
-    // 4. Snow-sled paddle
+    // 4. Snow-sled paddle (flashes bright white briefly on hit!)
     CGFloat padW = [self currentPaddleWidth];
     CGFloat padH = 11.0;
     CGFloat padY = h - 24.0;
     CGPathRef pp = CGPathCreateWithRoundedRect(CGRectMake(_paddleX - padW * 0.5, padY, padW, padH), 5.5, 5.5, NULL);
-    if (_wideTimer > 0.0) {
+    if (_paddleFlash > 0.0) {
+        CGContextSetRGBFillColor(ctx, 1.0, 1.0, 1.0, 1.0);
+    } else if (_fireTimer > 0.0) {
+        CGContextSetRGBFillColor(ctx, 1.0, 0.48, 0.18, 1.0);
+    } else if (_wideTimer > 0.0) {
         CGContextSetRGBFillColor(ctx, 1.0, 0.80, 0.30, 1.0);
     } else {
         CGContextSetRGBFillColor(ctx, 0.88, 0.26, 0.26, 1.0);
@@ -1004,14 +1300,31 @@ static const int kBrkCols = 8;
     CGContextFillPath(ctx);
     CGPathRelease(cap);
 
-    // 5. Snowballs
+    // 5. Snowballs with frosty (or fiery!) motion trails
+    BOOL fire = (_fireTimer > 0.0);
     for (int b = 0; b < 3; b++) {
         if (!_balls[b].active) continue;
         BreakerBall ball = _balls[b];
-        CGContextSetRGBFillColor(ctx, 0.58, 0.88, 1.0, 0.35);
-        CGContextFillEllipseInRect(ctx, CGRectMake(ball.x - 8.5, ball.y - 8.5, 17.0, 17.0));
-        CGContextSetRGBFillColor(ctx, 0.98, 0.99, 1.0, 1.0);
-        CGContextFillEllipseInRect(ctx, CGRectMake(ball.x - 5.5, ball.y - 5.5, 11.0, 11.0));
+        if (!_ballStuck) {
+            for (int t = 4; t >= 0; t--) {
+                CGFloat frac = (CGFloat)(5 - t) / 6.0;
+                CGFloat tr = 4.6 * frac;
+                if (fire) CGContextSetRGBFillColor(ctx, 1.0, 0.55, 0.14, 0.28 * frac);
+                else      CGContextSetRGBFillColor(ctx, 0.62, 0.90, 1.0, 0.26 * frac);
+                CGContextFillEllipseInRect(ctx, CGRectMake(ball.trailX[t] - tr, ball.trailY[t] - tr, tr * 2.0, tr * 2.0));
+            }
+        }
+        if (fire) {
+            CGContextSetRGBFillColor(ctx, 1.0, 0.50, 0.14, 0.45);
+            CGContextFillEllipseInRect(ctx, CGRectMake(ball.x - 9.5, ball.y - 9.5, 19.0, 19.0));
+            CGContextSetRGBFillColor(ctx, 1.0, 0.86, 0.30, 1.0);
+            CGContextFillEllipseInRect(ctx, CGRectMake(ball.x - 5.8, ball.y - 5.8, 11.6, 11.6));
+        } else {
+            CGContextSetRGBFillColor(ctx, 0.58, 0.88, 1.0, 0.35);
+            CGContextFillEllipseInRect(ctx, CGRectMake(ball.x - 8.5, ball.y - 8.5, 17.0, 17.0));
+            CGContextSetRGBFillColor(ctx, 0.98, 0.99, 1.0, 1.0);
+            CGContextFillEllipseInRect(ctx, CGRectMake(ball.x - 5.5, ball.y - 5.5, 11.0, 11.0));
+        }
     }
 
     // 6. Ice shatter sparks
@@ -1022,6 +1335,7 @@ static const int kBrkCols = 8;
         CGContextSetRGBFillColor(ctx, rgb[0], rgb[1], rgb[2], a);
         CGContextFillRect(ctx, CGRectMake(sp.x - 2.0, sp.y - 2.0, 4.0, 4.0));
     }
+    CGContextRestoreGState(ctx);
 
     // 7. Start / Game Over / Launch hint overlay
     if (!_running) {

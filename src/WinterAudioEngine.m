@@ -9,6 +9,8 @@ typedef struct {
     _Atomic float targetVolume;
     _Atomic int triggerPurr;
     _Atomic int triggerMeow;
+    _Atomic int triggerChime;
+    _Atomic float chimePitchHz;
 
     // Audio-thread only DSP state
     float sampleRate;
@@ -52,6 +54,11 @@ typedef struct {
     double meowPhase;
     float meowBp;
     float meowLp;
+
+    // Arcade game chime one-shot
+    float gameChimeEnv;
+    float gameChimeFreq;
+    double gameChimePhase;
 } SynthState;
 
 static inline float fastRandSigned(uint32_t *state) {
@@ -157,6 +164,12 @@ static void triggerBell(SynthState *st, float freq, float amp, float pan) {
             st->meowPhase = 0.0;
             st->meowBp = 0.0f;
             st->meowLp = 0.0f;
+        }
+        if (atomic_exchange(&st->triggerChime, 0)) {
+            st->gameChimeFreq = atomic_load(&st->chimePitchHz);
+            if (st->gameChimeFreq < 180.0f) st->gameChimeFreq = 523.25f;
+            st->gameChimeEnv = 0.30f;
+            st->gameChimePhase = 0.0;
         }
 
         float *outL = (float *)outputData->mBuffers[0].mData;
@@ -351,6 +364,17 @@ static void triggerBell(SynthState *st, float freq, float amp, float pan) {
                     L += meow;
                     R += meow;
                 }
+
+                // Crisp crystalline arcade chime (brick bounce / fish catch)
+                if (st->gameChimeEnv > 0.0005f) {
+                    st->gameChimePhase += (double)st->gameChimeFreq * (double)invSr * twoPi;
+                    if (st->gameChimePhase > twoPi) st->gameChimePhase -= twoPi;
+                    float ch = (sinf((float)st->gameChimePhase) * 0.80f +
+                                sinf((float)(st->gameChimePhase * 2.0)) * 0.20f) * st->gameChimeEnv * sfxVol;
+                    L += ch;
+                    R += ch;
+                    st->gameChimeEnv *= 0.99935f;
+                }
             }
 
             outL[frame] = tanhf(L * 1.15f);
@@ -386,6 +410,13 @@ static void triggerBell(SynthState *st, float freq, float amp, float pan) {
     if (atomic_load(&_state.targetMode) == AudioModeOff) return;
     [self ensureStartedForSFX];
     atomic_store(&_state.triggerMeow, 1);
+}
+
+- (void)playGameChimeWithPitch:(float)pitchHz {
+    if (atomic_load(&_state.targetMode) == AudioModeOff) return;
+    [self ensureStartedForSFX];
+    atomic_store(&_state.chimePitchHz, pitchHz);
+    atomic_store(&_state.triggerChime, 1);
 }
 
 - (void)applySettings:(SnowSettings *)settings {

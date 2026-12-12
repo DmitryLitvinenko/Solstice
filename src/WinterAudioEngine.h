@@ -7,6 +7,7 @@
 - (void)applySettings:(SnowSettings *)settings;
 - (void)playCatPurr;
 - (void)playCatMeow;
+- (void)playGameChimeWithPitch:(float)pitchHz;
 - (void)stop;
 
 @end

@@ -1519,6 +1519,18 @@
         CGContextSetRGBFillColor(ctx, 0.96, 0.56, 0.62, 1.0);
         CGContextFillEllipseInRect(ctx, CGRectMake(hx + 0.5, hy + 1.4, 2.6, 2.0));
 
+        // Crisp white whiskers on BOTH cheeks while sleeping!
+        CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.96);
+        CGContextSetLineWidth(ctx, 1.2);
+        CGContextSetLineCap(ctx, kCGLineCapRound);
+        CGContextMoveToPoint(ctx, hx + 4.8, hy + 1.4); CGContextAddLineToPoint(ctx, hx + 12.2, hy - 0.1);
+        CGContextMoveToPoint(ctx, hx + 5.0, hy + 2.5); CGContextAddLineToPoint(ctx, hx + 12.6, hy + 2.5);
+        CGContextMoveToPoint(ctx, hx + 4.8, hy + 3.6); CGContextAddLineToPoint(ctx, hx + 11.8, hy + 5.0);
+        CGContextMoveToPoint(ctx, hx - 3.2, hy + 1.4); CGContextAddLineToPoint(ctx, hx - 10.2, hy + 0.0);
+        CGContextMoveToPoint(ctx, hx - 3.5, hy + 2.5); CGContextAddLineToPoint(ctx, hx - 10.8, hy + 2.5);
+        CGContextMoveToPoint(ctx, hx - 3.2, hy + 3.6); CGContextAddLineToPoint(ctx, hx - 10.0, hy + 4.8);
+        CGContextStrokePath(ctx);
+
         // Optional hat on sleeping head
         [self drawCatHat:settings.catHat atHeadX:hx headY:hy inContext:ctx];
 
