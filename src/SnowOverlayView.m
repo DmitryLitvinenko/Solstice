@@ -48,6 +48,7 @@
     BOOL _forceStaticRedraw;
     BOOL _dynamicIsClear;
     CGRect _lastDynamicDirtyRect;
+    CGRect _exitModeBtnRect;
 
     CGImageRef _flakeSprite;
     CGImageRef _tuftSprite;
@@ -315,6 +316,10 @@
         return;
     }
     NSPoint pt = [self convertPoint:event.locationInWindow fromView:nil];
+    if (!CGRectIsEmpty(_exitModeBtnRect) && CGRectContainsPoint(CGRectInset(_exitModeBtnRect, -6.0, -6.0), pt)) {
+        if (self.onExitMode) self.onExitMode();
+        return;
+    }
     if (self.interactionMode == OverlayModeSculptSnowman) {
         if (self.onRollBegin) self.onRollBegin(pt);
     } else if (self.interactionMode == OverlayModeSnowballFight) {
@@ -1921,6 +1926,37 @@
     CGContextMoveToPoint(ctx, headX + 6.5, headY + 2.8);
     CGContextAddLineToPoint(ctx, headX + 12.5, headY + 3.5);
     CGContextStrokePath(ctx);
+
+    // Caught fish proudly held in the cat's mouth!
+    if (c.fishCarryTimer > 0.0) {
+        CGContextSaveGState(ctx);
+        CGFloat wag = sin(c.walkPhase * 1.4 + c.animPhase * 1.2) * 0.18;
+        CGContextTranslateCTM(ctx, headX + 6.2, headY + 3.6);
+        CGContextRotateCTM(ctx, 0.14 + wag);
+
+        // Silver-blue fish body
+        CGContextSetRGBFillColor(ctx, 0.56, 0.80, 0.96, 1.0);
+        CGContextFillEllipseInRect(ctx, CGRectMake(-2.0, -3.0, 11.5, 6.0));
+        // Lighter belly highlight
+        CGContextSetRGBFillColor(ctx, 0.84, 0.94, 1.0, 0.85);
+        CGContextFillEllipseInRect(ctx, CGRectMake(-0.5, 0.0, 8.0, 2.2));
+        // Forked tail fin sticking out!
+        CGMutablePathRef fin = CGPathCreateMutable();
+        CGPathMoveToPoint(fin, NULL, 8.8, 0.0);
+        CGPathAddLineToPoint(fin, NULL, 13.5, -3.6);
+        CGPathAddLineToPoint(fin, NULL, 12.2, 0.0);
+        CGPathAddLineToPoint(fin, NULL, 13.5, 3.6);
+        CGPathCloseSubpath(fin);
+        CGContextSetRGBFillColor(ctx, 0.36, 0.64, 0.88, 1.0);
+        CGContextAddPath(ctx, fin);
+        CGContextFillPath(ctx);
+        CGPathRelease(fin);
+        // Tiny fish eye
+        CGContextSetRGBFillColor(ctx, 0.10, 0.14, 0.20, 1.0);
+        CGContextFillEllipseInRect(ctx, CGRectMake(0.2, -1.5, 1.5, 1.5));
+
+        CGContextRestoreGState(ctx);
+    }
 }
 
 #pragma mark - Snowplow Truck
@@ -2492,41 +2528,98 @@
 #pragma mark - Mode Banner
 
 - (void)drawModeBanner {
-    NSString *text = nil;
-    if (self.interactionMode == OverlayModeSculptSnowman) {
-        NSInteger stage = _scene.activeSculptSnowman ? _scene.activeSculptSnowman.stage : 0;
-        if (stage == 0) {
-            text = @"⛄️ Snowman Builder: hold & drag to roll a snowball (1/3) — release on a window or bottom • Esc to exit";
-        } else {
-            text = [NSString stringWithFormat:@"⛄️ Roll the next snowball (%ld/3) and release • Esc to exit", (long)(stage + 1)];
-        }
-    } else if (self.interactionMode == OverlayModeSnowballFight) {
-        text = [NSString stringWithFormat:@"🎯 Snowball Fight • Score: %ld (Hits: %ld) • Click to throw at cat, snowmen, tree, plows • Esc to exit",
-                (long)_scene.snowballScore, (long)_scene.snowballHits];
-    } else if (self.interactionMode == OverlayModeHangGarland) {
-        text = @"💡 Lights Mode: grab any garland & pull down to stretch • Drag empty space to hang new • Esc to finish";
-    }
-    if (!text) return;
+    _exitModeBtnRect = CGRectZero;
+    NSString *badge = nil;
+    NSString *detail = nil;
+    CGFloat accR = 0.42, accG = 0.80, accB = 1.0;
 
-    NSDictionary *attrs = @{
-        NSFontAttributeName: [NSFont systemFontOfSize:13 weight:NSFontWeightMedium],
+    if (self.interactionMode == OverlayModeSculptSnowman) {
+        badge = @"⛄️ SNOWMAN MODE";
+        accR = 0.40; accG = 0.80; accB = 1.00;
+        NSInteger stage = _scene.activeSculptSnowman ? _scene.activeSculptSnowman.stage : 0;
+        NSInteger builtCount = 0;
+        for (Snowman *sm in _scene.snowmen) {
+            if (sm.stage >= 3) builtCount++;
+        }
+        detail = [NSString stringWithFormat:@"Built: %ld  •  Hold & roll ball %ld/3, release on window/bottom  •  Esc or Right-Click",
+                  (long)builtCount, (long)(stage + 1)];
+    } else if (self.interactionMode == OverlayModeSnowballFight) {
+        badge = @"🎯 SNOWBALL FIGHT";
+        accR = 1.00; accG = 0.44; accB = 0.28;
+        detail = [NSString stringWithFormat:@"Score: %ld (Hits: %ld)  •  Click to throw at cat, snowmen, tree, plows  •  Esc or Right-Click",
+                  (long)_scene.snowballScore, (long)_scene.snowballHits];
+    } else if (self.interactionMode == OverlayModeHangGarland) {
+        badge = @"💡 LIGHTS MODE";
+        accR = 1.00; accG = 0.80; accB = 0.26;
+        detail = @"Grab any garland & pull down to stretch  •  Drag empty space to hang new  •  Esc or Right-Click";
+    }
+    if (!badge) return;
+
+    // 1. Clear, unmistakable glowing screen-edge border so active interactive mode is immediately obvious!
+    CGRect edgeRect = CGRectInset(self.bounds, 2.0, 2.0);
+    NSBezierPath *outerGlow = [NSBezierPath bezierPathWithRoundedRect:CGRectInset(edgeRect, 2.0, 2.0) xRadius:10.0 yRadius:10.0];
+    [[NSColor colorWithCalibratedRed:accR green:accG blue:accB alpha:0.22] setStroke];
+    outerGlow.lineWidth = 8.0;
+    [outerGlow stroke];
+
+    NSBezierPath *innerEdge = [NSBezierPath bezierPathWithRoundedRect:edgeRect xRadius:10.0 yRadius:10.0];
+    [[NSColor colorWithCalibratedRed:accR green:accG blue:accB alpha:0.72] setStroke];
+    innerEdge.lineWidth = 2.5;
+    [innerEdge stroke];
+
+    // 2. Crisp top HUD pill with colored mode badge, live status & clickable "✕ Done" button!
+    NSDictionary *badgeAttrs = @{
+        NSFontAttributeName: [NSFont systemFontOfSize:12 weight:NSFontWeightBold],
+        NSForegroundColorAttributeName: [NSColor colorWithCalibratedRed:0.06 green:0.09 blue:0.14 alpha:1.0]
+    };
+    NSDictionary *detailAttrs = @{
+        NSFontAttributeName: [NSFont systemFontOfSize:12.5 weight:NSFontWeightMedium],
         NSForegroundColorAttributeName: [NSColor whiteColor]
     };
-    NSSize textSize = [text sizeWithAttributes:attrs];
-    CGFloat padX = 18.0;
-    CGFloat padY = 8.0;
-    CGFloat boxW = textSize.width + padX * 2.0;
-    CGFloat boxH = textSize.height + padY * 2.0;
-    CGRect box = CGRectMake((self.bounds.size.width - boxW) * 0.5, 42.0, boxW, boxH);
+    NSDictionary *btnAttrs = @{
+        NSFontAttributeName: [NSFont systemFontOfSize:11.5 weight:NSFontWeightSemibold],
+        NSForegroundColorAttributeName: [NSColor whiteColor]
+    };
+
+    NSSize badgeSz = [badge sizeWithAttributes:badgeAttrs];
+    NSSize detailSz = [detail sizeWithAttributes:detailAttrs];
+    NSString *doneLabel = @"✕ Done";
+    NSSize doneSz = [doneLabel sizeWithAttributes:btnAttrs];
+
+    CGFloat badgePillW = badgeSz.width + 16.0;
+    CGFloat doneBtnW = doneSz.width + 18.0;
+    CGFloat boxH = 36.0;
+    CGFloat boxW = 10.0 + badgePillW + 12.0 + detailSz.width + 14.0 + doneBtnW + 10.0;
+    CGRect box = CGRectMake((self.bounds.size.width - boxW) * 0.5, 38.0, boxW, boxH);
 
     NSBezierPath *pill = [NSBezierPath bezierPathWithRoundedRect:box xRadius:boxH * 0.5 yRadius:boxH * 0.5];
-    [[NSColor colorWithCalibratedRed:0.08 green:0.12 blue:0.18 alpha:0.86] setFill];
+    [[NSColor colorWithCalibratedRed:0.07 green:0.10 blue:0.16 alpha:0.90] setFill];
     [pill fill];
-    [[NSColor colorWithCalibratedRed:1.0 green:1.0 blue:1.0 alpha:0.25] setStroke];
-    pill.lineWidth = 1.0;
+    [[NSColor colorWithCalibratedRed:accR green:accG blue:accB alpha:0.65] setStroke];
+    pill.lineWidth = 1.5;
     [pill stroke];
 
-    [text drawAtPoint:NSMakePoint(box.origin.x + padX, box.origin.y + padY) withAttributes:attrs];
+    // Colored mode badge pill on the left
+    CGRect badgeRect = CGRectMake(box.origin.x + 8.0, box.origin.y + 6.0, badgePillW, boxH - 12.0);
+    NSBezierPath *badgePath = [NSBezierPath bezierPathWithRoundedRect:badgeRect xRadius:(boxH - 12.0) * 0.5 yRadius:(boxH - 12.0) * 0.5];
+    [[NSColor colorWithCalibratedRed:accR green:accG blue:accB alpha:0.96] setFill];
+    [badgePath fill];
+    [badge drawAtPoint:NSMakePoint(badgeRect.origin.x + 8.0, badgeRect.origin.y + (badgeRect.size.height - badgeSz.height) * 0.5) withAttributes:badgeAttrs];
+
+    // Live detail text
+    CGFloat detailX = CGRectGetMaxX(badgeRect) + 12.0;
+    [detail drawAtPoint:NSMakePoint(detailX, box.origin.y + (boxH - detailSz.height) * 0.5) withAttributes:detailAttrs];
+
+    // Clickable "✕ Done" button on the right
+    CGRect doneRect = CGRectMake(CGRectGetMaxX(box) - doneBtnW - 8.0, box.origin.y + 6.0, doneBtnW, boxH - 12.0);
+    _exitModeBtnRect = doneRect;
+    NSBezierPath *donePath = [NSBezierPath bezierPathWithRoundedRect:doneRect xRadius:(boxH - 12.0) * 0.5 yRadius:(boxH - 12.0) * 0.5];
+    [[NSColor colorWithCalibratedWhite:1.0 alpha:0.18] setFill];
+    [donePath fill];
+    [[NSColor colorWithCalibratedWhite:1.0 alpha:0.35] setStroke];
+    donePath.lineWidth = 1.0;
+    [donePath stroke];
+    [doneLabel drawAtPoint:NSMakePoint(doneRect.origin.x + 9.0, doneRect.origin.y + (doneRect.size.height - doneSz.height) * 0.5) withAttributes:btnAttrs];
 }
 
 @end
