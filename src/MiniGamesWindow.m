@@ -349,6 +349,23 @@ typedef struct {
         CGContextFillEllipseInRect(ctx, CGRectMake(hx + 3.3, hy - 1.9, 1.7, 2.2));
     }
 
+    // Pink nose & crisp high-contrast whiskers on both cheeks!
+    CGContextSetRGBFillColor(ctx, 0.84, 0.54, 0.58, 1.0);
+    CGContextFillEllipseInRect(ctx, CGRectMake(hx + 0.2, hy + 0.7, 2.6, 2.0));
+
+    CGContextSetRGBStrokeColor(ctx, 0.12, 0.14, 0.18, 0.95);
+    CGContextSetLineWidth(ctx, 1.15);
+    CGContextSetLineCap(ctx, kCGLineCapRound);
+    // Front whiskers
+    CGContextMoveToPoint(ctx, hx + 4.8, hy + 0.9); CGContextAddLineToPoint(ctx, hx + 12.5, hy - 0.6);
+    CGContextMoveToPoint(ctx, hx + 5.0, hy + 2.1); CGContextAddLineToPoint(ctx, hx + 13.0, hy + 2.1);
+    CGContextMoveToPoint(ctx, hx + 4.8, hy + 3.3); CGContextAddLineToPoint(ctx, hx + 12.2, hy + 4.8);
+    // Back whiskers
+    CGContextMoveToPoint(ctx, hx - 3.4, hy + 0.9); CGContextAddLineToPoint(ctx, hx - 10.5, hy - 0.5);
+    CGContextMoveToPoint(ctx, hx - 3.6, hy + 2.1); CGContextAddLineToPoint(ctx, hx - 11.0, hy + 2.1);
+    CGContextMoveToPoint(ctx, hx - 3.4, hy + 3.3); CGContextAddLineToPoint(ctx, hx - 10.2, hy + 4.6);
+    CGContextStrokePath(ctx);
+
     // Fish in mouth right after a catch!
     if (_fishMouthTimer > 0.0) {
         CGContextSetRGBFillColor(ctx, 0.54, 0.82, 0.98, 1.0);

@@ -1925,13 +1925,29 @@
     CGContextSetRGBFillColor(ctx, isBengal ? 0.82 : 0.96, isBengal ? 0.54 : 0.56, isBengal ? 0.58 : 0.62, 1.0);
     CGContextFillEllipseInRect(ctx, CGRectMake(headX + 0.4, headY + 0.8, 2.8, 2.2));
 
-    // Whiskers
-    CGContextSetRGBStrokeColor(ctx, 1.0, 0.96, 0.90, 0.85);
-    CGContextSetLineWidth(ctx, 0.9);
-    CGContextMoveToPoint(ctx, headX + 6.5, headY + 1.5);
-    CGContextAddLineToPoint(ctx, headX + 12.5, headY + 0.2);
-    CGContextMoveToPoint(ctx, headX + 6.5, headY + 2.8);
-    CGContextAddLineToPoint(ctx, headX + 12.5, headY + 3.5);
+    // Crisp, high-contrast cat whiskers on BOTH cheeks (3 per side, readable on snow & dark windows!)
+    BOOL lightWhiskers = (settings.catCoat == CatCoatTuxedo);
+    if (lightWhiskers) {
+        CGContextSetRGBStrokeColor(ctx, 0.96, 0.98, 1.0, 0.95);
+    } else {
+        CGContextSetRGBStrokeColor(ctx, 0.14, 0.16, 0.20, 0.92);
+    }
+    CGContextSetLineWidth(ctx, 1.25);
+    CGContextSetLineCap(ctx, kCGLineCapRound);
+    // Front (right) cheek whiskers
+    CGContextMoveToPoint(ctx, headX + 5.2, headY + 1.0);
+    CGContextAddLineToPoint(ctx, headX + 13.5, headY - 0.8);
+    CGContextMoveToPoint(ctx, headX + 5.5, headY + 2.3);
+    CGContextAddLineToPoint(ctx, headX + 14.0, headY + 2.3);
+    CGContextMoveToPoint(ctx, headX + 5.2, headY + 3.6);
+    CGContextAddLineToPoint(ctx, headX + 13.2, headY + 5.2);
+    // Back (left) cheek whiskers
+    CGContextMoveToPoint(ctx, headX - 3.6, headY + 1.0);
+    CGContextAddLineToPoint(ctx, headX - 11.2, headY - 0.6);
+    CGContextMoveToPoint(ctx, headX - 3.9, headY + 2.3);
+    CGContextAddLineToPoint(ctx, headX - 11.8, headY + 2.3);
+    CGContextMoveToPoint(ctx, headX - 3.6, headY + 3.6);
+    CGContextAddLineToPoint(ctx, headX - 11.0, headY + 5.0);
     CGContextStrokePath(ctx);
 
     // Caught fish proudly held in the cat's mouth!
