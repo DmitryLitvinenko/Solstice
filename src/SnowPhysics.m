@@ -931,6 +931,11 @@ static const NSInteger kMaxClumps = 900;
             f.angle += f.spin * clampedDt;
             CGFloat sway = sin(f.phase) * f.swayAmp;
             f.vx += (windForce + sway - f.vx) * MIN(1.0, clampedDt * 3.0);
+            // Smoothly restore downward fall speed if lifted upward by tornado or cursor wake!
+            CGFloat targetVy = 32.0 + f.radius * 14.0;
+            if (f.vy < targetVy * 0.65 || f.vy > targetVy * 2.2) {
+                f.vy += (targetVy - f.vy) * MIN(1.0, clampedDt * 2.4);
+            }
             f.x += f.vx * clampedDt;
             f.y += f.vy * stormSpeedMult * clampedDt;
         }
@@ -1012,7 +1017,7 @@ static const NSInteger kMaxClumps = 900;
             }
         }
 
-        if (landed || f.y > _bounds.height + 20.0 || f.x < -60.0 || f.x > _bounds.width + 60.0) {
+        if (landed || f.y > _bounds.height + 20.0 || f.y < -80.0 || f.x < -60.0 || f.x > _bounds.width + 60.0) {
             if (f.isClump || !settings.isEnabled || targetFlakes == 0) {
                 [self removeFlakeAtIndex:i];
             } else {
