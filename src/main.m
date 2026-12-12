@@ -56,6 +56,7 @@
         _window.backgroundColor = [NSColor clearColor];
         _window.opaque = NO;
         _window.hasShadow = NO;
+        _window.releasedWhenClosed = NO;
         _window.ignoresMouseEvents = YES;
         _window.allowKeyForSculpt = NO;
         _window.level = NSStatusWindowLevel - 1;
@@ -83,6 +84,7 @@
 
 - (void)close {
     [_window orderOut:nil];
+    _window.contentView = nil;
     [_window close];
 }
 
@@ -459,8 +461,27 @@
 }
 
 - (void)screensChanged:(NSNotification *)note {
-    [self rebuildOverlays];
-    [self startFrameLoop];
+    // Ignore HDR headroom / color-profile notifications when screen count & frames didn't change
+    // (preserves snowdrifts, snowmen & cat and avoids unnecessary window teardown!).
+    NSArray<NSScreen *> *screens = [NSScreen screens];
+    BOOL geometryChanged = (screens.count != _overlays.count);
+    if (!geometryChanged) {
+        for (NSUInteger i = 0; i < screens.count; i++) {
+            if (!NSEqualRects(screens[i].frame, _overlays[i].screen.frame)) {
+                geometryChanged = YES;
+                break;
+            }
+        }
+    }
+    if (!geometryChanged) return;
+
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        AppDelegate *s = weakSelf;
+        if (!s) return;
+        [s rebuildOverlays];
+        [s startFrameLoop];
+    });
 }
 
 - (void)rebuildOverlays {
