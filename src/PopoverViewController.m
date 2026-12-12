@@ -34,8 +34,15 @@
 
     // Lights tab
     NSSegmentedControl *_garlandPresetControl;
-    NSSegmentedControl *_garlandPatternControl;
-    NSSegmentedControl *_garlandPaletteControl;
+    NSPopUpButton *_garlandPatternPopup;
+    NSPopUpButton *_garlandPalettePopup;
+    NSColorWell *_garlandColorWell;
+    NSSlider *_speedSlider;
+    NSTextField *_speedValue;
+    NSSlider *_brightnessSlider;
+    NSTextField *_brightnessValue;
+    NSSlider *_bulbSizeSlider;
+    NSTextField *_bulbSizeValue;
     NSSlider *_sagSlider;
     NSTextField *_sagValue;
     NSButton *_treeCheck;
@@ -60,7 +67,7 @@
 static const CGFloat kContentWidth = 296.0;
 
 - (void)loadView {
-    NSView *root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 324, 434)];
+    NSView *root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 324, 452)];
     self.view = root;
 
     NSStackView *outer = [[NSStackView alloc] init];
@@ -113,7 +120,7 @@ static const CGFloat kContentWidth = 296.0;
     _tabContainer.translatesAutoresizingMaskIntoConstraints = NO;
     [outer addArrangedSubview:_tabContainer];
     [_tabContainer.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
-    [_tabContainer.heightAnchor constraintEqualToConstant:306].active = YES;
+    [_tabContainer.heightAnchor constraintEqualToConstant:324].active = YES;
 
     _tabViews = @[
         [self buildMainTab],
@@ -197,10 +204,11 @@ static const CGFloat kContentWidth = 296.0;
     s.spacing = 7;
 
     [s addArrangedSubview:[self makeSectionLabel:@"Theme Preset"]];
-    _presetControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Only Snow", @"Focus", @"Christmas", @"Blizzard"]
+    _presetControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Only Snow", @"No Snow", @"Focus", @"Xmas", @"Blizzard"]
                                                        trackingMode:NSSegmentSwitchTrackingMomentary
                                                              target:self
                                                              action:@selector(presetClicked:)];
+    _presetControl.controlSize = NSControlSizeSmall;
     _presetControl.segmentDistribution = NSSegmentDistributionFillEqually;
     [s addArrangedSubview:_presetControl];
     [_presetControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
@@ -259,7 +267,7 @@ static const CGFloat kContentWidth = 296.0;
     NSStackView *s = [self makeTabStack];
     s.spacing = 7;
 
-    [s addArrangedSubview:[self makeSliderRow:@"Snowfall Intensity" min:50 max:1000 slider:&_intensitySlider valueLabel:&_intensityValue]];
+    [s addArrangedSubview:[self makeSliderRow:@"Snowfall Intensity" min:0 max:1000 slider:&_intensitySlider valueLabel:&_intensityValue]];
     [s addArrangedSubview:[self makeSliderRow:@"Snowflake Size" min:0.6 max:1.8 slider:&_sizeSlider valueLabel:&_sizeValue]];
     [s addArrangedSubview:[self makeSliderRow:@"Wind" min:-1.0 max:1.0 slider:&_windSlider valueLabel:&_windValue]];
     [s addArrangedSubview:[self makeSliderRow:@"Max Drift Height" min:8 max:140 slider:&_driftSlider valueLabel:&_driftValue]];
@@ -279,7 +287,7 @@ static const CGFloat kContentWidth = 296.0;
 
 - (NSView *)buildLightsTab {
     NSStackView *s = [self makeTabStack];
-    s.spacing = 7;
+    s.spacing = 6;
 
     [s addArrangedSubview:[self makeSectionLabel:@"Garland Layout"]];
     _garlandPresetControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Top", @"Windows", @"Both", @"Frame", @"Off"]
@@ -291,32 +299,50 @@ static const CGFloat kContentWidth = 296.0;
     [s addArrangedSubview:_garlandPresetControl];
     [_garlandPresetControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
 
-    _garlandPatternControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Twinkle", @"Wave", @"Chase", @"Warm"]
-                                                               trackingMode:NSSegmentSwitchTrackingSelectOne
-                                                                     target:self
-                                                                     action:@selector(settingsChanged:)];
-    _garlandPatternControl.controlSize = NSControlSizeSmall;
-    _garlandPatternControl.segmentDistribution = NSSegmentDistributionFillEqually;
-    [s addArrangedSubview:_garlandPatternControl];
-    [_garlandPatternControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+    // Blink style + Color palette + Custom color picker in one crisp row
+    NSStackView *styleRow = [[NSStackView alloc] init];
+    styleRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    styleRow.alignment = NSLayoutAttributeCenterY;
+    styleRow.spacing = 6;
 
-    _garlandPaletteControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Classic", @"Gold", @"Ice", @"Candy"]
-                                                               trackingMode:NSSegmentSwitchTrackingSelectOne
-                                                                     target:self
-                                                                     action:@selector(settingsChanged:)];
-    _garlandPaletteControl.controlSize = NSControlSizeSmall;
-    _garlandPaletteControl.segmentDistribution = NSSegmentDistributionFillEqually;
-    [s addArrangedSubview:_garlandPaletteControl];
-    [_garlandPaletteControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+    _garlandPatternPopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    _garlandPatternPopup.controlSize = NSControlSizeSmall;
+    _garlandPatternPopup.font = [NSFont systemFontOfSize:11];
+    [_garlandPatternPopup addItemsWithTitles:@[@"✨ Twinkle", @"🌊 Wave", @"⚡ Chase", @"💫 Pulse", @"🌟 Sparkle", @"💡 Steady"]];
+    _garlandPatternPopup.target = self;
+    _garlandPatternPopup.action = @selector(settingsChanged:);
 
-    [s addArrangedSubview:[self makeSliderRow:@"Garland Droop (Sag)" min:0.5 max:2.2 slider:&_sagSlider valueLabel:&_sagValue]];
+    _garlandPalettePopup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    _garlandPalettePopup.controlSize = NSControlSizeSmall;
+    _garlandPalettePopup.font = [NSFont systemFontOfSize:11];
+    [_garlandPalettePopup addItemsWithTitles:@[@"Classic", @"Warm Gold", @"Ice Blue", @"Candy", @"Aurora", @"Sunset", @"Neon", @"Custom"]];
+    _garlandPalettePopup.target = self;
+    _garlandPalettePopup.action = @selector(settingsChanged:);
+
+    _garlandColorWell = [[NSColorWell alloc] initWithFrame:NSMakeRect(0, 0, 28, 20)];
+    _garlandColorWell.target = self;
+    _garlandColorWell.action = @selector(customColorChanged:);
+    [_garlandColorWell.widthAnchor constraintEqualToConstant:28].active = YES;
+    [_garlandColorWell.heightAnchor constraintEqualToConstant:20].active = YES;
+
+    [styleRow addArrangedSubview:_garlandPatternPopup];
+    [styleRow addArrangedSubview:_garlandPalettePopup];
+    [styleRow addArrangedSubview:_garlandColorWell];
+    [_garlandPatternPopup.widthAnchor constraintEqualToAnchor:_garlandPalettePopup.widthAnchor].active = YES;
+    [styleRow.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+    [s addArrangedSubview:styleRow];
+
+    [s addArrangedSubview:[self makeSliderRow:@"Blink Speed" min:0.2 max:3.0 slider:&_speedSlider valueLabel:&_speedValue]];
+    [s addArrangedSubview:[self makeSliderRow:@"Brightness & Glow" min:0.3 max:1.5 slider:&_brightnessSlider valueLabel:&_brightnessValue]];
+    [s addArrangedSubview:[self makeSliderRow:@"Bulb Size" min:0.7 max:1.5 slider:&_bulbSizeSlider valueLabel:&_bulbSizeValue]];
+    [s addArrangedSubview:[self makeSliderRow:@"Droop (or Pull Cord)" min:0.3 max:2.5 slider:&_sagSlider valueLabel:&_sagValue]];
 
     _treeCheck = [NSButton checkboxWithTitle:@"🎄 Christmas Tree" target:self action:@selector(settingsChanged:)];
     [s addArrangedSubview:_treeCheck];
 
-    NSButton *hangBtn = [NSButton buttonWithTitle:@"💡 Hang Custom" target:self action:@selector(hangGarlandClicked:)];
+    NSButton *hangBtn = [NSButton buttonWithTitle:@"✋ Stretch / Hang" target:self action:@selector(hangGarlandClicked:)];
     hangBtn.bezelStyle = NSBezelStyleRounded;
-    NSButton *clearG = [NSButton buttonWithTitle:@"Clear Custom" target:self action:@selector(clearCustomGarlandsClicked:)];
+    NSButton *clearG = [NSButton buttonWithTitle:@"↩️ Reset Lights" target:self action:@selector(clearCustomGarlandsClicked:)];
     clearG.bezelStyle = NSBezelStyleRounded;
     [s addArrangedSubview:[self makePairRow:hangBtn right:clearG]];
 
@@ -529,8 +555,12 @@ static const CGFloat kContentWidth = 296.0;
         _lastActiveGarlandPreset = s.garlandPreset;
     }
     _mainLightsCheck.state = (s.garlandPreset != GarlandPresetOff) ? NSControlStateValueOn : NSControlStateValueOff;
-    _garlandPatternControl.selectedSegment = (NSInteger)s.garlandPattern;
-    _garlandPaletteControl.selectedSegment = (NSInteger)s.garlandPalette;
+    [_garlandPatternPopup selectItemAtIndex:MAX(0, MIN(5, (NSInteger)s.garlandPattern))];
+    [_garlandPalettePopup selectItemAtIndex:MAX(0, MIN(7, (NSInteger)s.garlandPalette))];
+    _garlandColorWell.color = [NSColor colorWithSRGBRed:s.garlandCustomR green:s.garlandCustomG blue:s.garlandCustomB alpha:1.0];
+    _speedSlider.doubleValue = s.garlandSpeed;
+    _brightnessSlider.doubleValue = s.garlandBrightness;
+    _bulbSizeSlider.doubleValue = s.garlandBulbSize;
     _sagSlider.doubleValue = s.garlandSag;
     _treeCheck.state = s.showTree ? NSControlStateValueOn : NSControlStateValueOff;
     _mainTreeCheck.state = s.showTree ? NSControlStateValueOn : NSControlStateValueOff;
@@ -557,6 +587,9 @@ static const CGFloat kContentWidth = 296.0;
         _windValue.stringValue = [NSString stringWithFormat:@"%@ %d%%", arrow, (int)round(fabs(s.wind) * 100)];
     }
     _driftValue.stringValue = [NSString stringWithFormat:@"%dpx", (int)round(s.maxDriftHeight)];
+    _speedValue.stringValue = [NSString stringWithFormat:@"%.1fx", s.garlandSpeed];
+    _brightnessValue.stringValue = [NSString stringWithFormat:@"%d%%", (int)round(s.garlandBrightness * 100)];
+    _bulbSizeValue.stringValue = [NSString stringWithFormat:@"%.1fx", s.garlandBulbSize];
     _sagValue.stringValue = [NSString stringWithFormat:@"%d%%", (int)round(s.garlandSag * 100)];
     _volumeValue.stringValue = [NSString stringWithFormat:@"%d%%", (int)round(s.audioVolume * 100)];
 }
@@ -616,6 +649,18 @@ static const CGFloat kContentWidth = 296.0;
     [self syncFromSettings];
 }
 
+- (void)customColorChanged:(NSColorWell *)sender {
+    NSColor *c = [sender.color colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+    if (!c) return;
+    SnowSettings *s = [SnowSettings shared];
+    s.garlandCustomR = c.redComponent;
+    s.garlandCustomG = c.greenComponent;
+    s.garlandCustomB = c.blueComponent;
+    s.garlandPalette = GarlandPaletteCustom;
+    [_garlandPalettePopup selectItemAtIndex:GarlandPaletteCustom];
+    [s save];
+}
+
 - (void)settingsChanged:(id)sender {
     SnowSettings *s = [SnowSettings shared];
     s.isEnabled = (_enabledSwitch.state == NSControlStateValueOn);
@@ -632,8 +677,11 @@ static const CGFloat kContentWidth = 296.0;
         _lastActiveGarlandPreset = s.garlandPreset;
     }
     _mainLightsCheck.state = (s.garlandPreset != GarlandPresetOff) ? NSControlStateValueOn : NSControlStateValueOff;
-    s.garlandPattern = (GarlandPattern)_garlandPatternControl.selectedSegment;
-    s.garlandPalette = (GarlandPalette)_garlandPaletteControl.selectedSegment;
+    s.garlandPattern = (GarlandPattern)_garlandPatternPopup.indexOfSelectedItem;
+    s.garlandPalette = (GarlandPalette)_garlandPalettePopup.indexOfSelectedItem;
+    s.garlandSpeed = _speedSlider.doubleValue;
+    s.garlandBrightness = _brightnessSlider.doubleValue;
+    s.garlandBulbSize = _bulbSizeSlider.doubleValue;
     s.garlandSag = _sagSlider.doubleValue;
     s.showTree = (_treeCheck.state == NSControlStateValueOn);
     _mainTreeCheck.state = s.showTree ? NSControlStateValueOn : NSControlStateValueOff;

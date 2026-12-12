@@ -53,7 +53,10 @@
     CGImageRef _tuftSprite;
     CGImageRef _crystalSprites[8];
     CGImageRef _clodSprites[6][8];
-    CGImageRef _bulbSprites[4][5];
+    CGImageRef _bulbSprites[8][5];
+    double _cachedCustomR;
+    double _cachedCustomG;
+    double _cachedCustomB;
     CGImageRef _frostSprite;
     CGImageRef _warmGlowSprite;
     CGGradientRef _driftGradient;
@@ -149,7 +152,7 @@
             if (_clodSprites[v][r]) CGImageRelease(_clodSprites[v][r]);
         }
     }
-    for (int p = 0; p < 4; p++) {
+    for (int p = 0; p < 8; p++) {
         for (int c = 0; c < 5; c++) {
             if (_bulbSprites[p][c]) CGImageRelease(_bulbSprites[p][c]);
         }
@@ -173,6 +176,13 @@
     h = h * 31 + (NSUInteger)settings.garlandPreset;
     h = h * 31 + (NSUInteger)settings.garlandPattern;
     h = h * 31 + (NSUInteger)settings.garlandPalette;
+    h = h * 31 + (NSUInteger)llround(settings.garlandSag * 100.0);
+    h = h * 31 + (NSUInteger)llround(settings.garlandSpeed * 100.0);
+    h = h * 31 + (NSUInteger)llround(settings.garlandBrightness * 100.0);
+    h = h * 31 + (NSUInteger)llround(settings.garlandBulbSize * 100.0);
+    h = h * 31 + (NSUInteger)llround(settings.garlandCustomR * 255.0);
+    h = h * 31 + (NSUInteger)llround(settings.garlandCustomG * 255.0);
+    h = h * 31 + (NSUInteger)llround(settings.garlandCustomB * 255.0);
     h = h * 31 + _scene.customGarlands.count;
     h = h * 31 + _scene.windowGarlands.count;
     h = h * 31 + _scene.frameGarlands.count;
@@ -182,6 +192,8 @@
 
 - (BOOL)hasAnimatedStaticElementsWithSettings:(SnowSettings *)settings {
     if (_scene.isPrimaryScreen && settings.showTree) return YES;
+    // Steady lights require 0 static redraws/sec when not being moved or pulled (0% CPU!)
+    if (settings.garlandPattern == GarlandPatternSteady) return NO;
     if (settings.garlandPreset != GarlandPresetOff) return YES;
     if (_scene.customGarlands.count > 0 || _scene.windowGarlands.count > 0) return YES;
     return NO;
@@ -237,19 +249,20 @@
 - (void)renderFrameAtTime:(CFTimeInterval)now {
     SnowSettings *settings = [SnowSettings shared];
 
-    // 1. Static layer: redraw immediately on urgent changes (window move/shake/plow/settings),
-    //    otherwise throttle to 15 Hz for animated garlands/tree or 10 Hz for slow drift growth,
-    //    and skip completely when nothing changed!
+    // 1. Static layer: redraw immediately on urgent changes (window move/shake/plow/settings/garland pull),
+    //    otherwise throttle to 15-20 Hz for animated garlands/tree or 10 Hz for slow drift growth,
+    //    and skip completely (0 Hz!) when lights are Steady and nothing changed!
     NSUInteger sig = [self computeStaticSignatureWithSettings:settings];
     BOOL sigChanged = (sig != _lastStaticSignature);
-    BOOL urgent = _forceStaticRedraw || sigChanged || _physics.urgentStaticDirty;
+    BOOL urgent = _forceStaticRedraw || sigChanged || _physics.urgentStaticDirty || _scene.hasActiveGarlandMotion;
     BOOL driftChanged = (_physics.driftVersion != _lastRenderedDriftVersion);
     BOOL hasAnimStatic = settings.isEnabled && [self hasAnimatedStaticElementsWithSettings:settings];
+    CFTimeInterval animInterval = (settings.garlandSpeed > 1.75) ? (1.0 / 20.0) : (1.0 / 15.0);
 
     BOOL shouldDrawStatic = NO;
     if (urgent) {
         shouldDrawStatic = YES;
-    } else if (hasAnimStatic && (now - _lastStaticDrawTime) >= (1.0 / 15.0)) {
+    } else if (hasAnimStatic && (now - _lastStaticDrawTime) >= animInterval) {
         shouldDrawStatic = YES;
     } else if (driftChanged && (now - _lastStaticDrawTime) >= (1.0 / 10.0)) {
         shouldDrawStatic = YES;
@@ -565,31 +578,70 @@
 #pragma mark - Main Draw
 
 - (void)buildGarlandBulbSprites {
-    const CGFloat palettes[4][5][3] = {
-        { // Classic
+    const CGFloat palettes[7][5][3] = {
+        { // 0: Classic
             { 1.00, 0.30, 0.28 }, { 1.00, 0.82, 0.24 }, { 0.32, 0.84, 1.00 },
             { 0.38, 0.94, 0.52 }, { 1.00, 0.52, 0.84 }
         },
-        { // Warm Gold
-            { 1.00, 0.86, 0.50 }, { 1.00, 0.86, 0.50 }, { 1.00, 0.86, 0.50 },
-            { 1.00, 0.86, 0.50 }, { 1.00, 0.86, 0.50 }
+        { // 1: Warm Gold
+            { 1.00, 0.86, 0.50 }, { 1.00, 0.80, 0.40 }, { 1.00, 0.90, 0.62 },
+            { 1.00, 0.82, 0.44 }, { 1.00, 0.88, 0.54 }
         },
-        { // Ice Blue
+        { // 2: Ice Blue
             { 0.35, 0.82, 1.00 }, { 0.78, 0.94, 1.00 }, { 0.45, 0.65, 1.00 },
             { 0.92, 0.98, 1.00 }, { 0.30, 0.90, 0.95 }
         },
-        { // Candy
+        { // 3: Candy
             { 1.00, 0.20, 0.24 }, { 1.00, 0.96, 0.96 }, { 1.00, 0.24, 0.30 },
             { 1.00, 0.92, 0.92 }, { 0.95, 0.16, 0.22 }
+        },
+        { // 4: Aurora (Northern Lights)
+            { 0.18, 0.96, 0.68 }, { 0.22, 0.82, 1.00 }, { 0.62, 0.44, 1.00 },
+            { 0.30, 1.00, 0.52 }, { 0.78, 0.36, 0.96 }
+        },
+        { // 5: Sunset
+            { 1.00, 0.42, 0.28 }, { 1.00, 0.72, 0.24 }, { 1.00, 0.34, 0.58 },
+            { 1.00, 0.56, 0.36 }, { 0.94, 0.28, 0.72 }
+        },
+        { // 6: Neon Cyberpunk
+            { 0.08, 0.96, 1.00 }, { 1.00, 0.14, 0.74 }, { 0.66, 1.00, 0.16 },
+            { 0.68, 0.22, 1.00 }, { 1.00, 0.88, 0.12 }
         }
     };
-    for (int p = 0; p < 4; p++) {
+    for (int p = 0; p < 7; p++) {
         for (int c = 0; c < 5; c++) {
             _bulbSprites[p][c] = [self createBulbSpriteOfSize:36
                                                             r:palettes[p][c][0]
                                                             g:palettes[p][c][1]
                                                             b:palettes[p][c][2]];
         }
+    }
+    _cachedCustomR = -1.0;
+    [self ensureCustomBulbSpritesWithSettings:[SnowSettings shared]];
+}
+
+- (void)ensureCustomBulbSpritesWithSettings:(SnowSettings *)settings {
+    if (fabs(settings.garlandCustomR - _cachedCustomR) < 0.005 &&
+        fabs(settings.garlandCustomG - _cachedCustomG) < 0.005 &&
+        fabs(settings.garlandCustomB - _cachedCustomB) < 0.005) {
+        return;
+    }
+    _cachedCustomR = settings.garlandCustomR;
+    _cachedCustomG = settings.garlandCustomG;
+    _cachedCustomB = settings.garlandCustomB;
+
+    // Generate 5 subtle tonal variations around the user's chosen custom color for organic depth
+    const CGFloat shift[5] = { 0.0, 0.14, -0.08, 0.22, -0.04 };
+    for (int c = 0; c < 5; c++) {
+        if (_bulbSprites[7][c]) {
+            CGImageRelease(_bulbSprites[7][c]);
+            _bulbSprites[7][c] = NULL;
+        }
+        CGFloat t = shift[c];
+        CGFloat r = MAX(0.05, MIN(1.0, (t >= 0) ? (_cachedCustomR + (1.0 - _cachedCustomR) * t) : (_cachedCustomR * (1.0 + t))));
+        CGFloat g = MAX(0.05, MIN(1.0, (t >= 0) ? (_cachedCustomG + (1.0 - _cachedCustomG) * t) : (_cachedCustomG * (1.0 + t))));
+        CGFloat b = MAX(0.05, MIN(1.0, (t >= 0) ? (_cachedCustomB + (1.0 - _cachedCustomB) * t) : (_cachedCustomB * (1.0 + t))));
+        _bulbSprites[7][c] = [self createBulbSpriteOfSize:36 r:r g:g b:b];
     }
 }
 
@@ -1721,29 +1773,28 @@
 }
 
 - (void)drawGarland:(GarlandString *)g pattern:(GarlandPattern)pattern palette:(GarlandPalette)palette inContext:(CGContextRef)ctx {
+    SnowSettings *settings = [SnowSettings shared];
+    if (palette == GarlandPaletteCustom) {
+        [self ensureCustomBulbSpritesWithSettings:settings];
+    }
+
     CGContextSaveGState(ctx);
 
-    // Draw sagging dark wire
-    CGPoint ctrl = CGPointMake(
-        (g.startPoint.x + g.endPoint.x) * 0.5,
-        (g.startPoint.y + g.endPoint.y) * 0.5 + g.sag * 2.0
-    );
-    CGContextSetRGBStrokeColor(ctx, 0.12, 0.16, 0.14, 0.78);
-    CGContextSetLineWidth(ctx, 1.6);
+    // Draw sagging/stretched dark wire following exact elastic Bezier control point
+    CGPoint ctrl = [g controlPoint];
+    CGContextSetRGBStrokeColor(ctx, 0.12, 0.16, 0.14, g.isBeingPulled ? 0.94 : 0.78);
+    CGContextSetLineWidth(ctx, g.isBeingPulled ? 2.1 : 1.6);
     CGContextMoveToPoint(ctx, g.startPoint.x, g.startPoint.y);
     CGContextAddQuadCurveToPoint(ctx, ctrl.x, ctrl.y, g.endPoint.x, g.endPoint.y);
     CGContextStrokePath(ctx);
 
-    int palIdx = 0;
-    if (palette == GarlandPaletteWarmGold || pattern == GarlandPatternWarmGlow) {
-        palIdx = 1;
-    } else if (palette == GarlandPaletteIceBlue) {
-        palIdx = 2;
-    } else if (palette == GarlandPaletteCandy) {
-        palIdx = 3;
-    }
+    int palIdx = (int)palette;
+    if (palIdx < 0 || palIdx >= 8) palIdx = 0;
 
-    CGFloat t = _scene.time;
+    CGFloat speed = MAX(0.2, (CGFloat)settings.garlandSpeed);
+    CGFloat glowGain = MAX(0.3, MIN(1.5, (CGFloat)settings.garlandBrightness));
+    CGFloat bulbScale = MAX(0.7, MIN(1.5, (CGFloat)settings.garlandBulbSize));
+    CGFloat t = _scene.time * speed;
     NSInteger count = (NSInteger)g.bulbs.count;
     CGFloat lastAlpha = -1.0;
 
@@ -1753,29 +1804,47 @@
 
         CGFloat brightness = 1.0;
         if (pattern == GarlandPatternTwinkle) {
-            brightness = 0.45 + 0.55 * sin(t * 3.4 + i * 1.37);
+            brightness = 0.40 + 0.60 * (0.5 + 0.5 * sin(t * 3.4 + i * 1.37));
         } else if (pattern == GarlandPatternWave) {
-            brightness = 0.35 + 0.65 * (0.5 + 0.5 * sin(t * 4.2 - i * 0.65));
+            brightness = 0.28 + 0.72 * (0.5 + 0.5 * sin(t * 4.2 - i * 0.65));
         } else if (pattern == GarlandPatternChase) {
             NSInteger active = ((NSInteger)floor(t * 7.0)) % MAX(1, count);
             NSInteger dist = labs(i - active);
-            brightness = (dist == 0) ? 1.0 : ((dist == 1) ? 0.62 : 0.22);
+            brightness = (dist == 0) ? 1.0 : ((dist == 1) ? 0.62 : 0.18);
+        } else if (pattern == GarlandPatternPulse) {
+            brightness = 0.30 + 0.70 * (0.5 + 0.5 * sin(t * 2.2));
+        } else if (pattern == GarlandPatternSparkle) {
+            // Crisp rapid glints jumping organically across bulbs
+            CGFloat s1 = sin(t * 9.5 + i * 3.17);
+            CGFloat s2 = sin(t * 5.3 - i * 2.41);
+            CGFloat peak = MAX(0.0, s1 * s2);
+            brightness = 0.25 + 0.75 * pow(peak, 2.2);
         } else {
-            brightness = 0.86 + 0.14 * sin(t * 1.4 + i * 0.5);
+            // Steady — crisp constant glow (0 Hz redraws!)
+            brightness = 0.96;
         }
 
         CGImageRef sprite = _bulbSprites[palIdx][b.colorIndex % 5];
         if (!sprite) continue;
 
-        CGFloat alpha = 0.32 + 0.68 * brightness;
-        if (fabs(alpha - lastAlpha) > 0.05) {
+        CGFloat alpha = MIN(1.0, (0.24 + 0.76 * brightness) * glowGain);
+        if (fabs(alpha - lastAlpha) > 0.04) {
             CGContextSetAlpha(ctx, alpha);
             lastAlpha = alpha;
         }
-        CGFloat swayDx = sin(b.swayAngle) * 2.6;
-        CGFloat scale = 0.92 + 0.16 * brightness;
+        CGFloat swayDx = sin(b.swayAngle) * 2.8;
+        CGFloat scale = bulbScale * (0.86 + 0.20 * brightness * MIN(1.25, glowGain));
         CGFloat sz = 36.0 * scale;
         CGContextDrawImage(ctx, CGRectMake(anchor.x + swayDx - sz * 0.5, anchor.y - sz * 0.25, sz, sz), sprite);
+    }
+
+    // Subtle tactile grab ring while the user is stretching this garland!
+    if (g.isBeingPulled) {
+        CGPoint hp = _scene.grabbedHandlePoint;
+        CGContextSetAlpha(ctx, 0.90);
+        CGContextSetRGBStrokeColor(ctx, 1.0, 0.96, 0.78, 0.92);
+        CGContextSetLineWidth(ctx, 1.8);
+        CGContextStrokeEllipseInRect(ctx, CGRectMake(hp.x - 10.0, hp.y - 10.0, 20.0, 20.0));
     }
 
     CGContextSetAlpha(ctx, 1.0);
@@ -2060,7 +2129,7 @@
         text = [NSString stringWithFormat:@"🎯 Snowball Fight • Score: %ld (Hits: %ld) • Click to throw at cat, snowmen, tree, plows • Esc to exit",
                 (long)_scene.snowballScore, (long)_scene.snowballHits];
     } else if (self.interactionMode == OverlayModeHangGarland) {
-        text = @"💡 Hang Lights: click & drag anywhere (or across a window top) to hang a garland • Esc or right-click to finish";
+        text = @"💡 Lights Mode: grab any garland & pull down to stretch • Drag empty space to hang new • Esc to finish";
     }
     if (!text) return;
 

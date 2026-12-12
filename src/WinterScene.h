@@ -159,8 +159,15 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 @property (nonatomic, assign) CGPoint endOffset;
 @property (nonatomic, assign) CGFloat sag;
 @property (nonatomic, assign) CGFloat baseSag;
+@property (nonatomic, assign) CGFloat userStretch;   // persistent user pull-down stretch
+@property (nonatomic, assign) CGFloat springOffset;  // elastic release bounce
+@property (nonatomic, assign) CGFloat springVel;
+@property (nonatomic, assign) CGFloat pullX;         // temporary horizontal pull offset
+@property (nonatomic, assign) CGFloat pullVelX;
+@property (nonatomic, assign) BOOL isBeingPulled;
 @property (nonatomic, assign) BOOL isMenuBar;
 @property (nonatomic, strong) NSMutableArray<GarlandBulb *> *bulbs;
+- (CGPoint)controlPoint;
 - (CGPoint)pointAtU:(CGFloat)u;
 @end
 
@@ -194,6 +201,9 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 @property (nonatomic, strong, readonly) NSMutableArray<GarlandString *> *frameGarlands;
 @property (nonatomic, strong, readonly) NSMutableArray<GarlandString *> *customGarlands;
 @property (nonatomic, strong) GarlandString *previewGarland;
+@property (nonatomic, weak, readonly) GarlandString *grabbedGarland;
+@property (nonatomic, assign, readonly) CGPoint grabbedHandlePoint;
+@property (nonatomic, assign, readonly) BOOL hasActiveGarlandMotion;
 @property (nonatomic, strong, readonly) NSMutableArray<CatTreat *> *treats;
 @property (nonatomic, strong, readonly) NSMutableArray<PatrickDive *> *patricks;
 @property (nonatomic, strong, readonly) GrumpySquidward *squidward;
@@ -232,12 +242,15 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 - (void)throwSnowballTo:(CGPoint)target;
 - (void)resetSnowballGame;
 
-// Interactive garland hanging
+// Interactive garland hanging & grab-to-stretch
 - (void)beginGarlandAt:(CGPoint)pt;
 - (void)updateGarlandPreviewTo:(CGPoint)pt;
 - (void)finishGarlandAt:(CGPoint)pt physics:(SnowPhysics *)physics;
 - (void)cancelGarlandPreview;
 - (void)clearCustomGarlands;
+- (BOOL)tryBeginPassiveGarlandPullAt:(CGPoint)pt settings:(SnowSettings *)settings;
+- (void)updatePassiveGarlandPullTo:(CGPoint)pt settings:(SnowSettings *)settings;
+- (void)endPassiveGarlandPull;
 
 // Cat interactive play
 - (void)triggerCatJumpToWindowWithPhysics:(SnowPhysics *)physics;

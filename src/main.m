@@ -147,9 +147,10 @@
     [[WinterAudioEngine shared] applySettings:[SnowSettings shared]];
 
     __weak typeof(self) weakSelf = self;
-    _globalClickMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown
+    NSEventMask mouseMask = (NSEventMaskLeftMouseDown | NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp);
+    _globalClickMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:mouseMask
                                                                  handler:^(NSEvent *event) {
-        [weakSelf handleGlobalMouseClick];
+        [weakSelf handleGlobalMouseEvent:event];
     }];
 
     [[NSNotificationCenter defaultCenter] addObserver:self
@@ -341,14 +342,18 @@
 }
 
 - (void)refreshOverlayOrder {
+    SnowSettings *s = [SnowSettings shared];
     for (ScreenOverlay *ov in _overlays) {
+        if (s.intensity <= 0.5 && !s.accumulateOnWindows && !s.accumulateOnBottom) {
+            [ov.physics clearAllSnow];
+        }
         [ov.window setFrame:ov.screen.frame display:YES];
         [ov.window orderFrontRegardless];
         [ov.view invalidateStaticLayer];
     }
 }
 
-- (void)handleGlobalMouseClick {
+- (void)handleGlobalMouseEvent:(NSEvent *)event {
     if (_currentMode != OverlayModeNone) return;
     NSScreen *primary = [NSScreen screens].firstObject;
     CGFloat primaryHeight = primary ? NSHeight(primary.frame) : 0.0;
@@ -357,12 +362,27 @@
     CGFloat mouseQuartzY = primaryHeight - mouseCocoa.y;
     SnowSettings *s = [SnowSettings shared];
 
+    if (event.type == NSEventTypeLeftMouseUp) {
+        for (ScreenOverlay *ov in _overlays) {
+            [ov.scene endPassiveGarlandPull];
+        }
+        return;
+    }
+
     for (ScreenOverlay *ov in _overlays) {
         CGFloat screenQuartzLeft = NSMinX(ov.screen.frame);
         CGFloat screenQuartzTop = primaryHeight - NSMaxY(ov.screen.frame);
         CGPoint localPt = CGPointMake(mouseQuartzX - screenQuartzLeft, mouseQuartzY - screenQuartzTop);
-        if (CGRectContainsPoint(CGRectMake(0, 0, ov.screen.frame.size.width, ov.screen.frame.size.height), localPt)) {
-            [ov.scene handlePassiveClickAt:localPt physics:ov.physics settings:s];
+        BOOL inside = CGRectContainsPoint(CGRectMake(0, 0, ov.screen.frame.size.width, ov.screen.frame.size.height), localPt);
+        if (event.type == NSEventTypeLeftMouseDown) {
+            if (inside) {
+                [ov.scene tryBeginPassiveGarlandPullAt:localPt settings:s];
+                [ov.scene handlePassiveClickAt:localPt physics:ov.physics settings:s];
+            }
+        } else if (event.type == NSEventTypeLeftMouseDragged) {
+            if (ov.scene.grabbedGarland) {
+                [ov.scene updatePassiveGarlandPullTo:localPt settings:s];
+            }
         }
     }
 }
@@ -380,6 +400,9 @@
     SnowSettings *s = [SnowSettings shared];
     [s applyPreset:0]; // Pure Only Snow — clean start!
     s.garlandSag = 1.25;
+    s.garlandSpeed = 1.0;
+    s.garlandBrightness = 1.0;
+    s.garlandBulbSize = 1.0;
     s.catLaserActive = NO;
     s.showSquidward = NO;
     s.catBehavior = CatBehaviorAuto;
@@ -543,6 +566,7 @@
             BOOL screenActive = (hasMouse ||
                                  ov.physics.clumpCount > 0 ||
                                  ov.physics.urgentStaticDirty ||
+                                 ov.scene.hasActiveGarlandMotion ||
                                  ov.scene.plows.count > 0 ||
                                  ov.scene.tornado.active ||
                                  ov.scene.explosionProgress > 0.0 ||

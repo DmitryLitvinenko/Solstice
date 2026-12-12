@@ -30,6 +30,12 @@
         _garlandPattern = [d objectForKey:@"snow_garlandPattern"] ? (GarlandPattern)[d integerForKey:@"snow_garlandPattern"] : GarlandPatternTwinkle;
         _garlandPalette = [d objectForKey:@"snow_garlandPalette"] ? (GarlandPalette)[d integerForKey:@"snow_garlandPalette"] : GarlandPaletteClassic;
         _garlandSag = [d objectForKey:@"snow_garlandSag"] ? [d doubleForKey:@"snow_garlandSag"] : 1.25;
+        _garlandSpeed = [d objectForKey:@"snow_garlandSpeed"] ? [d doubleForKey:@"snow_garlandSpeed"] : 1.0;
+        _garlandBrightness = [d objectForKey:@"snow_garlandBrightness"] ? [d doubleForKey:@"snow_garlandBrightness"] : 1.0;
+        _garlandBulbSize = [d objectForKey:@"snow_garlandBulbSize"] ? [d doubleForKey:@"snow_garlandBulbSize"] : 1.0;
+        _garlandCustomR = [d objectForKey:@"snow_garlandCustomR"] ? [d doubleForKey:@"snow_garlandCustomR"] : 1.0;
+        _garlandCustomG = [d objectForKey:@"snow_garlandCustomG"] ? [d doubleForKey:@"snow_garlandCustomG"] : 0.72;
+        _garlandCustomB = [d objectForKey:@"snow_garlandCustomB"] ? [d doubleForKey:@"snow_garlandCustomB"] : 0.34;
 
         _showCat = [d objectForKey:@"snow_showCat"] ? [d boolForKey:@"snow_showCat"] : YES;
         _catCoat = [d objectForKey:@"snow_catCoat"] ? (CatCoat)[d integerForKey:@"snow_catCoat"] : CatCoatGinger;
@@ -59,6 +65,16 @@
         _showCornerFrost = NO;
         _catLaserActive = NO;
     } else if (presetIndex == 1) {
+        // No Snow — turn snowfall & drifts completely OFF while keeping lights/tree/cat active (0% snow GPU!)
+        _isEnabled = YES;
+        _intensity = 0.0;
+        _accumulateOnWindows = NO;
+        _accumulateOnBottom = NO;
+        _showCornerFrost = NO;
+        if (_garlandPreset == GarlandPresetOff && !_showTree && !_showCat) {
+            _garlandPreset = GarlandPresetTopBar;
+        }
+    } else if (presetIndex == 2) {
         // Focus — subtle gentle snow + warm minimal top lights
         _isEnabled = YES;
         _intensity = 85.0;
@@ -70,11 +86,11 @@
         _showTree = NO;
         _showCat = NO;
         _garlandPreset = GarlandPresetTopBar;
-        _garlandPattern = GarlandPatternWarmGlow;
+        _garlandPattern = GarlandPatternSteady;
         _garlandPalette = GarlandPaletteWarmGold;
         _showCornerFrost = NO;
         _catLaserActive = NO;
-    } else if (presetIndex == 2) {
+    } else if (presetIndex == 3) {
         // Christmas — warm, cozy golden holiday atmosphere
         _isEnabled = YES;
         _intensity = 240.0;
@@ -86,7 +102,7 @@
         _showTree = YES;
         _showCat = YES;
         _garlandPreset = GarlandPresetTopAndWindows;
-        _garlandPattern = GarlandPatternWarmGlow;
+        _garlandPattern = GarlandPatternPulse;
         _garlandPalette = GarlandPaletteWarmGold;
         _showCornerFrost = YES;
     } else {
@@ -122,6 +138,12 @@
     [d setInteger:self.garlandPattern forKey:@"snow_garlandPattern"];
     [d setInteger:self.garlandPalette forKey:@"snow_garlandPalette"];
     [d setDouble:self.garlandSag forKey:@"snow_garlandSag"];
+    [d setDouble:self.garlandSpeed forKey:@"snow_garlandSpeed"];
+    [d setDouble:self.garlandBrightness forKey:@"snow_garlandBrightness"];
+    [d setDouble:self.garlandBulbSize forKey:@"snow_garlandBulbSize"];
+    [d setDouble:self.garlandCustomR forKey:@"snow_garlandCustomR"];
+    [d setDouble:self.garlandCustomG forKey:@"snow_garlandCustomG"];
+    [d setDouble:self.garlandCustomB forKey:@"snow_garlandCustomB"];
     [d setBool:self.showCat forKey:@"snow_showCat"];
     [d setInteger:self.catCoat forKey:@"snow_catCoat"];
     [d setInteger:self.catScarf forKey:@"snow_catScarf"];
