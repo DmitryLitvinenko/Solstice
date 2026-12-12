@@ -51,6 +51,7 @@ typedef NS_ENUM(NSInteger, CatState) {
 @property (nonatomic, assign) CGFloat wheelPhase;
 @property (nonatomic, assign) CGFloat beaconPhase;
 @property (nonatomic, assign) CGFloat bladeSnowLoad;
+@property (nonatomic, assign) CGFloat bladeScale;
 @property (nonatomic, assign) BOOL finished;
 @end
 

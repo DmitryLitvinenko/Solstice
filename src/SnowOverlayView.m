@@ -1234,18 +1234,23 @@
     CGContextSetRGBFillColor(ctx, 1.0, 0.68, 0.06, 0.82 + 0.18 * flash);
     CGContextFillEllipseInRect(ctx, CGRectMake(5.2, -31.2, 4.6, 4.6));
 
-    // Heavy steel chassis & hydraulic push-arms to the plow blade
+    // Heavy steel chassis & hydraulic push-arms to the plow blade (scales 1.0x .. 2.0x with snow depth)
+    CGFloat bs = MAX(1.0, MIN(2.0, p.bladeScale > 0.1 ? p.bladeScale : 1.0));
     CGContextSetRGBFillColor(ctx, 0.18, 0.20, 0.24, 1.0);
     CGContextFillRect(ctx, CGRectMake(-25, -9.2, 46, 3.6));
     CGContextSetRGBStrokeColor(ctx, 0.30, 0.33, 0.38, 1.0);
     CGContextSetLineWidth(ctx, 2.2);
     CGContextMoveToPoint(ctx, 18, -7.5);
-    CGContextAddLineToPoint(ctx, 24.5, -9.5);
+    CGContextAddLineToPoint(ctx, 24.0 + 0.5 * bs, -1.5 - 8.0 * bs);
     CGContextMoveToPoint(ctx, 18, -11.5);
-    CGContextAddLineToPoint(ctx, 23.5, -15.0);
+    CGContextAddLineToPoint(ctx, 24.0 - 0.5 * bs, -1.5 - 13.5 * bs);
     CGContextStrokePath(ctx);
 
-    // Big curved steel snowplow blade + top orange marker rod
+    // Big curved steel snowplow blade + top orange marker rod (anchored at ground pivot 24.0, -1.5)
+    CGContextSaveGState(ctx);
+    CGContextTranslateCTM(ctx, 24.0, -1.5);
+    CGContextScaleCTM(ctx, bs, bs);
+    CGContextTranslateCTM(ctx, -24.0, 1.5);
     CGContextSetRGBStrokeColor(ctx, 0.96, 0.46, 0.06, 1.0);
     CGContextSetLineWidth(ctx, 4.4);
     CGContextSetLineCap(ctx, kCGLineCapRound);
@@ -1264,11 +1269,13 @@
     CGContextMoveToPoint(ctx, 24.0, -20.5);
     CGContextAddLineToPoint(ctx, 24.0, -26.5);
     CGContextStrokePath(ctx);
+    CGContextRestoreGState(ctx);
 
     // Growing rolling snowball pushed right in front of the plow blade!
     if (p.bladeSnowLoad > 0.4) {
         CGFloat ballR = MIN(18.0, 3.8 + p.bladeSnowLoad * 0.56);
-        CGPoint ballCenter = CGPointMake(29.0 + ballR * 0.82, -ballR);
+        CGFloat bladeTipX = 24.0 + 5.5 * bs;
+        CGPoint ballCenter = CGPointMake(bladeTipX + ballR * 0.82, -ballR);
         CGContextSaveGState(ctx);
         CGContextTranslateCTM(ctx, ballCenter.x, ballCenter.y);
         [self drawSnowballAt:CGPointZero radius:ballR inContext:ctx];

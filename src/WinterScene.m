@@ -522,6 +522,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         p.x = drift.originX + p.offsetX;
         p.baseY = drift.baseY;
         p.speed = 130.0;
+        p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([drift maxCurrentHeight] - 12.0) / 80.0));
         [_plows addObject:p];
         launched++;
     }
@@ -539,6 +540,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
             p.x = drift.originX + p.offsetX;
             p.baseY = drift.baseY;
             p.speed = 135.0;
+            p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([drift maxCurrentHeight] - 12.0) / 80.0));
             [_plows addObject:p];
             launched++;
         }
@@ -554,6 +556,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         p.x = -32.0;
         p.baseY = _bounds.height;
         p.speed = 155.0;
+        p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([physics.bottomDrift maxCurrentHeight] - 12.0) / 80.0));
         [_plows addObject:p];
     }
 }
@@ -902,8 +905,15 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         }
 
         if (!p.finished && targetDrift) {
-            CGFloat bladeX = p.x + p.dir * 30.0;
-            CGFloat cleared = [physics plowDrift:targetDrift atX:bladeX width:24.0 direction:p.dir windowID:p.windowID];
+            CGFloat aheadX = p.x + p.dir * (34.0 + (p.bladeScale - 1.0) * 8.0);
+            CGFloat snowDepth = MAX([targetDrift heightAtScreenX:aheadX], [targetDrift maxCurrentHeight] * 0.78);
+            CGFloat targetScale = 1.0 + MIN(1.0, MAX(0.0, (snowDepth - 12.0) / 80.0));
+            if (p.bladeScale < 1.0) p.bladeScale = 1.0;
+            p.bladeScale += (targetScale - p.bladeScale) * MIN(1.0, clampedDt * 4.5);
+            p.bladeScale = MAX(1.0, MIN(2.0, p.bladeScale));
+
+            CGFloat bladeX = p.x + p.dir * (30.0 + (p.bladeScale - 1.0) * 7.5);
+            CGFloat cleared = [physics plowDrift:targetDrift atX:bladeX width:24.0 * p.bladeScale direction:p.dir windowID:p.windowID];
             // Accumulate pushed snow into a steadily growing rolling snowball in front of the blade!
             if (cleared > 0.05) {
                 p.bladeSnowLoad = MIN(26.0, p.bladeSnowLoad + cleared * 0.16);
