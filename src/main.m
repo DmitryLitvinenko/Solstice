@@ -238,9 +238,6 @@
     vc.onResetDefaults = ^{
         [weakSelf resetAllDefaults];
     };
-    vc.onShakeAll = ^{
-        [weakSelf shakeAll];
-    };
     vc.onClearSnow = ^{
         [weakSelf clearSnowOnly];
     };
@@ -540,19 +537,35 @@
         }
         [[MiniGamesWindowController shared] closePanel];
         for (ScreenOverlay *ov in _overlays) {
-            if (ov.window.isVisible) {
-                [ov.window orderOut:nil];
+            if (ov.window.isVisible && ov.window.alphaValue > 0.05) {
+                NSWindow *win = ov.window;
+                [NSAnimationContext runAnimationGroup:^(NSAnimationContext *ctx) {
+                    ctx.duration = 0.20;
+                    win.animator.alphaValue = 0.0;
+                } completionHandler:^{
+                    if (![SnowSettings shared].isEnabled) {
+                        [win orderOut:nil];
+                    }
+                }];
             }
         }
         return;
     }
 
-    // Ensure overlays are visible when Master switch is ON
+    // Ensure overlays fade in smoothly when Master switch is ON
     for (ScreenOverlay *ov in _overlays) {
         if (!ov.window.isVisible) {
             [ov.window setFrame:ov.screen.frame display:YES];
+            ov.window.alphaValue = 0.0;
             [ov.window orderFrontRegardless];
             [ov.view invalidateStaticLayer];
+            NSWindow *win = ov.window;
+            [NSAnimationContext runAnimationGroup:^(NSAnimationContext *ctx) {
+                ctx.duration = 0.22;
+                win.animator.alphaValue = 1.0;
+            } completionHandler:nil];
+        } else if (ov.window.alphaValue < 0.99) {
+            ov.window.alphaValue = 1.0;
         }
     }
 

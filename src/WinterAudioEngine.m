@@ -7,10 +7,13 @@ typedef struct {
     // Atomic controls written from main thread, read from audio thread
     _Atomic int targetMode;
     _Atomic float targetVolume;
+    _Atomic int sfxEnabled;
     _Atomic int triggerPurr;
     _Atomic int triggerMeow;
     _Atomic int triggerChime;
     _Atomic float chimePitchHz;
+    _Atomic int triggerSleighBells;
+    _Atomic int triggerTornado;
 
     // Audio-thread only DSP state
     float sampleRate;
@@ -59,6 +62,17 @@ typedef struct {
     float gameChimeEnv;
     float gameChimeFreq;
     double gameChimePhase;
+
+    // Santa's Sleigh jingle bells one-shot
+    float bellsTimeLeft;
+    float bellsTotal;
+    double bellOsc1, bellOsc2, bellOsc3;
+
+    // Tornado wind whoosh one-shot
+    float tornadoTimeLeft;
+    float tornadoTotal;
+    float tornadoLp;
+    float tornadoBp;
 } SynthState;
 
 static inline float fastRandSigned(uint32_t *state) {
@@ -148,6 +162,7 @@ static void triggerBell(SynthState *st, float freq, float amp, float pan) {
                                                                       AVAudioFrameCount frameCount,
                                                                       AudioBufferList *outputData) {
         int mode = atomic_load(&st->targetMode);
+        int sfxOn = atomic_load(&st->sfxEnabled);
         float targetVol = (mode == AudioModeOff) ? 0.0f : atomic_load(&st->targetVolume);
         float sfxVol = MAX(0.32f, atomic_load(&st->targetVolume));
         float sr = st->sampleRate;
@@ -170,6 +185,16 @@ static void triggerBell(SynthState *st, float freq, float amp, float pan) {
             if (st->gameChimeFreq < 180.0f) st->gameChimeFreq = 523.25f;
             st->gameChimeEnv = 0.30f;
             st->gameChimePhase = 0.0;
+        }
+        if (atomic_exchange(&st->triggerSleighBells, 0)) {
+            st->bellsTotal = 2.8f;
+            st->bellsTimeLeft = 2.8f;
+        }
+        if (atomic_exchange(&st->triggerTornado, 0)) {
+            st->tornadoTotal = 6.5f;
+            st->tornadoTimeLeft = 6.5f;
+            st->tornadoLp = 0.0f;
+            st->tornadoBp = 0.0f;
         }
 
         float *outL = (float *)outputData->mBuffers[0].mData;
@@ -315,8 +340,8 @@ static void triggerBell(SynthState *st, float freq, float amp, float pan) {
             L *= g;
             R *= g;
 
-            // Only play cat sounds when audio is NOT Off!
-            if (mode != AudioModeOff && g > 0.001f) {
+            // Action SFX are independent of ambient music — play whenever SFX is enabled!
+            if (sfxOn) {
                 // Cozy Cat Purr synthesizer (26 Hz warm rhythmic inhale/exhale rumble)
                 if (st->purrTimeLeft > 0.0f) {
                     st->purrTimeLeft -= invSr;
@@ -375,6 +400,44 @@ static void triggerBell(SynthState *st, float freq, float amp, float pan) {
                     R += ch;
                     st->gameChimeEnv *= 0.99935f;
                 }
+
+                // Santa's Sleigh festive jingle bells (rhythmic metallic shimmer!)
+                if (st->bellsTimeLeft > 0.0f) {
+                    st->bellsTimeLeft -= invSr;
+                    float u = 1.0f - (st->bellsTimeLeft / MAX(0.1f, st->bellsTotal));
+                    float fade = sinf(u * 3.14159265f);
+                    // 7 rhythmic sleigh-bell shakes with sharp attack & metallic ring
+                    float shake = fmodf(u * 7.0f, 1.0f);
+                    float pulse = expf(-shake * 5.8f) * (0.35f + 0.65f * fade);
+                    st->bellOsc1 += 2637.0 * (double)invSr * twoPi; // E7
+                    st->bellOsc2 += 3520.0 * (double)invSr * twoPi; // A7
+                    st->bellOsc3 += 4435.0 * (double)invSr * twoPi; // C#8
+                    if (st->bellOsc1 > twoPi) st->bellOsc1 -= twoPi;
+                    if (st->bellOsc2 > twoPi) st->bellOsc2 -= twoPi;
+                    if (st->bellOsc3 > twoPi) st->bellOsc3 -= twoPi;
+                    float metallic = (sinf((float)st->bellOsc1) * 0.42f +
+                                      sinf((float)st->bellOsc2) * 0.34f +
+                                      sinf((float)st->bellOsc3) * 0.24f +
+                                      fastRandSigned(&st->rng) * 0.10f) * pulse * 0.24f * sfxVol;
+                    float pan = (u * 2.0f - 1.0f) * 0.65f; // Pans left-to-right as Santa flies across!
+                    L += metallic * (0.5f - pan * 0.5f);
+                    R += metallic * (0.5f + pan * 0.5f);
+                }
+
+                // Swirling Snow Tornado wind whoosh
+                if (st->tornadoTimeLeft > 0.0f) {
+                    st->tornadoTimeLeft -= invSr;
+                    float u = 1.0f - (st->tornadoTimeLeft / MAX(0.1f, st->tornadoTotal));
+                    float env = sinf(u * 3.14159265f);
+                    float w = fastRandSigned(&st->rng);
+                    float fCut = 0.035f + 0.045f * sinf(u * 18.0f) * 0.5f + 0.03f * env;
+                    st->tornadoLp += fCut * (w - st->tornadoLp);
+                    st->tornadoBp += 0.012f * (st->tornadoLp - st->tornadoBp);
+                    float whoosh = (st->tornadoLp - st->tornadoBp * 0.55f) * env * 0.52f * sfxVol;
+                    float pan = (u * 2.0f - 1.0f) * 0.55f;
+                    L += whoosh * (0.5f - pan * 0.5f);
+                    R += whoosh * (0.5f + pan * 0.5f);
+                }
             }
 
             outL[frame] = tanhf(L * 1.15f);
@@ -400,36 +463,74 @@ static void triggerBell(SynthState *st, float freq, float amp, float pan) {
     }
 }
 
+- (void)scheduleIdlePauseIfAmbientOff:(NSTimeInterval)delay {
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        WinterAudioEngine *s = weakSelf;
+        if (!s || !s->_isRunning) return;
+        if (atomic_load(&s->_state.targetMode) == AudioModeOff &&
+            s->_state.purrTimeLeft <= 0.0f &&
+            s->_state.meowTimeLeft <= 0.0f &&
+            s->_state.bellsTimeLeft <= 0.0f &&
+            s->_state.tornadoTimeLeft <= 0.0f &&
+            s->_state.gameChimeEnv <= 0.001f) {
+            [s->_engine pause];
+            s->_isRunning = NO;
+        }
+    });
+}
+
 - (void)playCatPurr {
-    if (atomic_load(&_state.targetMode) == AudioModeOff) return;
+    if (!atomic_load(&_state.sfxEnabled)) return;
     [self ensureStartedForSFX];
     atomic_store(&_state.triggerPurr, 1);
+    [self scheduleIdlePauseIfAmbientOff:2.8];
 }
 
 - (void)playCatMeow {
-    if (atomic_load(&_state.targetMode) == AudioModeOff) return;
+    if (!atomic_load(&_state.sfxEnabled)) return;
     [self ensureStartedForSFX];
     atomic_store(&_state.triggerMeow, 1);
+    [self scheduleIdlePauseIfAmbientOff:0.8];
 }
 
 - (void)playGameChimeWithPitch:(float)pitchHz {
-    if (atomic_load(&_state.targetMode) == AudioModeOff) return;
+    if (!atomic_load(&_state.sfxEnabled)) return;
     [self ensureStartedForSFX];
     atomic_store(&_state.chimePitchHz, pitchHz);
     atomic_store(&_state.triggerChime, 1);
+    [self scheduleIdlePauseIfAmbientOff:0.6];
+}
+
+- (void)playSleighBells {
+    if (!atomic_load(&_state.sfxEnabled)) return;
+    [self ensureStartedForSFX];
+    atomic_store(&_state.triggerSleighBells, 1);
+    [self scheduleIdlePauseIfAmbientOff:3.2];
+}
+
+- (void)playTornadoWhoosh {
+    if (!atomic_load(&_state.sfxEnabled)) return;
+    [self ensureStartedForSFX];
+    atomic_store(&_state.triggerTornado, 1);
+    [self scheduleIdlePauseIfAmbientOff:7.0];
 }
 
 - (void)applySettings:(SnowSettings *)settings {
     AudioMode mode = settings.isEnabled ? settings.audioMode : AudioModeOff;
+    int sfxOn = (settings.isEnabled && settings.soundEffectsEnabled) ? 1 : 0;
     float vol = (float)MAX(0.0, MIN(1.0, settings.audioVolume));
 
     atomic_store(&_state.targetMode, (int)mode);
+    atomic_store(&_state.sfxEnabled, sfxOn);
     atomic_store(&_state.targetVolume, vol);
 
     if (mode == AudioModeOff) {
-        if (_isRunning && _state.purrTimeLeft <= 0.0f && _state.meowTimeLeft <= 0.0f) {
+        if (_isRunning && !sfxOn) {
             [_engine pause];
             _isRunning = NO;
+        } else if (_isRunning) {
+            [self scheduleIdlePauseIfAmbientOff:0.5];
         }
         return;
     }

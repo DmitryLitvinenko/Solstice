@@ -98,9 +98,10 @@ typedef NS_ENUM(NSInteger, AudioMode) {
 @property (nonatomic, assign) BOOL catLaserActive;       // runtime play toggle
 @property (nonatomic, assign) BOOL showSquidward;        // Labs experimental toggle
 
-// Ambient Audio
+// Ambient Music & Action Sound Effects (independent controls)
 @property (nonatomic, assign) AudioMode audioMode;
 @property (nonatomic, assign) double audioVolume;        // 0.0 .. 1.0
+@property (nonatomic, assign) BOOL soundEffectsEnabled;  // Cat, sleigh bells, tornado, mini-game chimes
 
 + (instancetype)shared;
 - (void)applyPreset:(NSInteger)presetIndex; // 0 = Focus, 1 = Cozy, 2 = Aurora, 3 = Blizzard

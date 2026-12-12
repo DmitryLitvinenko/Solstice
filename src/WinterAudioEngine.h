@@ -8,6 +8,8 @@
 - (void)playCatPurr;
 - (void)playCatMeow;
 - (void)playGameChimeWithPitch:(float)pitchHz;
+- (void)playSleighBells;
+- (void)playTornadoWhoosh;
 - (void)stop;
 
 @end

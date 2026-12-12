@@ -12,6 +12,7 @@
     NSSegmentedControl *_presetControl;
     NSInteger _activePresetIndex;
     NSSegmentedControl *_audioModeControl;
+    NSButton *_sfxCheck;
     NSSlider *_volumeSlider;
     NSTextField *_volumeValue;
     NSButton *_mainSnowCheck;
@@ -232,7 +233,22 @@ static const CGFloat kContentWidth = 296.0;
     [_presetControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
 
     [s addArrangedSubview:[self makeDivider]];
-    [s addArrangedSubview:[self makeSectionLabel:@"Ambient Soundscape"]];
+
+    NSStackView *audioHeader = [[NSStackView alloc] init];
+    audioHeader.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    audioHeader.alignment = NSLayoutAttributeCenterY;
+    NSTextField *audioLbl = [self makeSectionLabel:@"Ambient Music"];
+    NSView *audioSpacer = [[NSView alloc] init];
+    [audioSpacer setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
+    _sfxCheck = [NSButton checkboxWithTitle:@"🔊 Action SFX" target:self action:@selector(audioChanged:)];
+    _sfxCheck.controlSize = NSControlSizeSmall;
+    _sfxCheck.font = [NSFont systemFontOfSize:11];
+    _sfxCheck.toolTip = @"Toggle action sound effects (cat purr/meow, sleigh bells, tornado, mini-game chimes) independently of ambient music";
+    [audioHeader addArrangedSubview:audioLbl];
+    [audioHeader addArrangedSubview:audioSpacer];
+    [audioHeader addArrangedSubview:_sfxCheck];
+    [audioHeader.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+    [s addArrangedSubview:audioHeader];
 
     _audioModeControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Off", @"🔥 Hearth", @"🌌 Cosmic", @"🎵 Chimes"]
                                                           trackingMode:NSSegmentSwitchTrackingSelectOne
@@ -627,6 +643,7 @@ static const CGFloat kContentWidth = 296.0;
     _mainSnowCheck.state = s.showSnow ? NSControlStateValueOn : NSControlStateValueOff;
     _snowEnableCheck.state = s.showSnow ? NSControlStateValueOn : NSControlStateValueOff;
     _audioModeControl.selectedSegment = (NSInteger)s.audioMode;
+    _sfxCheck.state = s.soundEffectsEnabled ? NSControlStateValueOn : NSControlStateValueOff;
     _volumeSlider.doubleValue = s.audioVolume;
 
     _intensitySlider.doubleValue = s.intensity;
@@ -687,6 +704,7 @@ static const CGFloat kContentWidth = 296.0;
 - (void)audioChanged:(id)sender {
     SnowSettings *s = [SnowSettings shared];
     s.audioMode = (AudioMode)_audioModeControl.selectedSegment;
+    s.soundEffectsEnabled = (_sfxCheck.state == NSControlStateValueOn);
     s.audioVolume = _volumeSlider.doubleValue;
     [s save];
     [[WinterAudioEngine shared] applySettings:s];
