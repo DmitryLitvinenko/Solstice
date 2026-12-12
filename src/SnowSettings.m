@@ -48,6 +48,9 @@
         _audioMode = [d objectForKey:@"snow_audioMode"] ? (AudioMode)[d integerForKey:@"snow_audioMode"] : AudioModeOff;
         _audioVolume = [d objectForKey:@"snow_audioVolume"] ? [d doubleForKey:@"snow_audioVolume"] : 0.45;
         _soundEffectsEnabled = [d objectForKey:@"snow_soundEffectsEnabled"] ? [d boolForKey:@"snow_soundEffectsEnabled"] : NO;
+        _activePresetIndex = [d objectForKey:@"snow_activePresetIndex"] ? [d integerForKey:@"snow_activePresetIndex"] : 0;
+        _pauseInFullscreen = [d objectForKey:@"snow_pauseInFullscreen"] ? [d boolForKey:@"snow_pauseInFullscreen"] : YES;
+        _pauseOnLowPower = [d objectForKey:@"snow_pauseOnLowPower"] ? [d boolForKey:@"snow_pauseOnLowPower"] : YES;
     }
     return self;
 }
@@ -64,6 +67,7 @@
 }
 
 - (void)applyPreset:(NSInteger)presetIndex {
+    _activePresetIndex = presetIndex;
     if (presetIndex == 0) {
         // Focus — calm minimal snow + warm non-blinking top lights + Silver Bengal cat!
         _isEnabled = YES;
@@ -176,6 +180,9 @@
     [d setInteger:self.audioMode forKey:@"snow_audioMode"];
     [d setDouble:self.audioVolume forKey:@"snow_audioVolume"];
     [d setBool:self.soundEffectsEnabled forKey:@"snow_soundEffectsEnabled"];
+    [d setInteger:self.activePresetIndex forKey:@"snow_activePresetIndex"];
+    [d setBool:self.pauseInFullscreen forKey:@"snow_pauseInFullscreen"];
+    [d setBool:self.pauseOnLowPower forKey:@"snow_pauseOnLowPower"];
 }
 
 @end

@@ -10,7 +10,6 @@
 
     // Main tab
     NSSegmentedControl *_presetControl;
-    NSInteger _activePresetIndex;
     NSSegmentedControl *_audioModeControl;
     NSButton *_sfxCheck;
     NSSlider *_volumeSlider;
@@ -35,6 +34,8 @@
     NSButton *_bottomCheck;
     NSButton *_cursorCheck;
     NSButton *_frostCheck;
+    NSButton *_pauseFSCheck;
+    NSButton *_pauseLPCheck;
 
     // Lights tab
     NSSegmentedControl *_garlandPresetControl;
@@ -74,9 +75,8 @@
 static const CGFloat kContentWidth = 296.0;
 
 - (void)loadView {
-    NSView *root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 324, 458)];
+    NSView *root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 324, 464)];
     self.view = root;
-    _activePresetIndex = 0;
     _lastTabIndex = 0;
 
     NSStackView *outer = [[NSStackView alloc] init];
@@ -101,15 +101,21 @@ static const CGFloat kContentWidth = 296.0;
     NSTextField *title = [NSTextField labelWithString:@"✨ Solstice"];
     title.font = [NSFont boldSystemFontOfSize:14];
 
+    NSString *ver = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"1.1.1";
+    NSTextField *verLbl = [NSTextField labelWithString:[NSString stringWithFormat:@"v%@", ver]];
+    verLbl.font = [NSFont monospacedDigitSystemFontOfSize:10.5 weight:NSFontWeightMedium];
+    verLbl.textColor = [NSColor tertiaryLabelColor];
+
     _enabledSwitch = [[NSSwitch alloc] init];
     _enabledSwitch.target = self;
     _enabledSwitch.action = @selector(settingsChanged:);
-    _enabledSwitch.toolTip = @"Toggle all Solstice overlays and sound on or off";
+    _enabledSwitch.toolTip = @"Toggle all Solstice overlays and sound (Tip: Right-click ❄️ in menu bar)";
 
     NSView *hSpacer = [[NSView alloc] init];
     [hSpacer setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
 
     [header addArrangedSubview:title];
+    [header addArrangedSubview:verLbl];
     [header addArrangedSubview:hSpacer];
     [header addArrangedSubview:_enabledSwitch];
     [outer addArrangedSubview:header];
@@ -131,7 +137,7 @@ static const CGFloat kContentWidth = 296.0;
     _tabContainer.translatesAutoresizingMaskIntoConstraints = NO;
     [outer addArrangedSubview:_tabContainer];
     [_tabContainer.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
-    [_tabContainer.heightAnchor constraintEqualToConstant:330].active = YES;
+    [_tabContainer.heightAnchor constraintEqualToConstant:336].active = YES;
 
     _tabViews = @[
         [self buildMainTab],
@@ -321,6 +327,23 @@ static const CGFloat kContentWidth = 296.0;
 
     [s addArrangedSubview:[self makePairRow:_winCheck right:_bottomCheck]];
     [s addArrangedSubview:[self makePairRow:_cursorCheck right:_frostCheck]];
+
+    [s addArrangedSubview:[self makeDivider]];
+    _pauseFSCheck = [NSButton checkboxWithTitle:@"🎬 Pause in Fullscreen" target:self action:@selector(settingsChanged:)];
+    _pauseFSCheck.controlSize = NSControlSizeSmall;
+    _pauseFSCheck.font = [NSFont systemFontOfSize:11];
+    _pauseFSCheck.toolTip = @"Automatically pause Solstice over fullscreen videos, presentations & games";
+    _pauseLPCheck = [NSButton checkboxWithTitle:@"🔋 Low Power Pause" target:self action:@selector(settingsChanged:)];
+    _pauseLPCheck.controlSize = NSControlSizeSmall;
+    _pauseLPCheck.font = [NSFont systemFontOfSize:11];
+    _pauseLPCheck.toolTip = @"Automatically pause Solstice when macOS Low Power Mode is active";
+    [s addArrangedSubview:[self makePairRow:_pauseFSCheck right:_pauseLPCheck]];
+
+    NSTextField *snowTip = [NSTextField wrappingLabelWithString:@"Tip: Shake any window to drop its snow! Right-click ❄️ in the menu bar to pause."];
+    snowTip.font = [NSFont systemFontOfSize:10.5];
+    snowTip.textColor = [NSColor secondaryLabelColor];
+    [s addArrangedSubview:snowTip];
+    [snowTip.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
 
     return s;
 }
@@ -634,12 +657,23 @@ static const CGFloat kContentWidth = 296.0;
     }
 }
 
+- (void)setControlsEnabled:(BOOL)enabled inView:(NSView *)view {
+    for (NSView *sub in view.subviews) {
+        if ([sub isKindOfClass:[NSControl class]]) {
+            ((NSControl *)sub).enabled = enabled;
+        }
+        [self setControlsEnabled:enabled inView:sub];
+    }
+}
+
 - (void)syncFromSettings {
     SnowSettings *s = [SnowSettings shared];
     _enabledSwitch.state = s.isEnabled ? NSControlStateValueOn : NSControlStateValueOff;
     _tabContainer.alphaValue = s.isEnabled ? 1.0 : 0.45;
     _tabControl.alphaValue = s.isEnabled ? 1.0 : 0.55;
-    _presetControl.selectedSegment = _activePresetIndex;
+    _tabControl.enabled = s.isEnabled;
+    [self setControlsEnabled:s.isEnabled inView:_tabContainer];
+    _presetControl.selectedSegment = s.activePresetIndex;
     _mainSnowCheck.state = s.showSnow ? NSControlStateValueOn : NSControlStateValueOff;
     _snowEnableCheck.state = s.showSnow ? NSControlStateValueOn : NSControlStateValueOff;
     _audioModeControl.selectedSegment = (NSInteger)s.audioMode;
@@ -654,6 +688,8 @@ static const CGFloat kContentWidth = 296.0;
     _bottomCheck.state = s.accumulateOnBottom ? NSControlStateValueOn : NSControlStateValueOff;
     _cursorCheck.state = s.cursorInteraction ? NSControlStateValueOn : NSControlStateValueOff;
     _frostCheck.state = s.showCornerFrost ? NSControlStateValueOn : NSControlStateValueOff;
+    _pauseFSCheck.state = s.pauseInFullscreen ? NSControlStateValueOn : NSControlStateValueOff;
+    _pauseLPCheck.state = s.pauseOnLowPower ? NSControlStateValueOn : NSControlStateValueOff;
 
     _garlandPresetControl.selectedSegment = (NSInteger)s.garlandPreset;
     if (s.garlandPreset != GarlandPresetOff) {
@@ -683,7 +719,18 @@ static const CGFloat kContentWidth = 296.0;
 
 - (void)updateValueLabels {
     SnowSettings *s = [SnowSettings shared];
-    _intensityValue.stringValue = [NSString stringWithFormat:@"%d", (int)round(s.intensity)];
+    int pct = (int)round(s.intensity / 10.0);
+    if (!s.showSnow || pct <= 0) {
+        _intensityValue.stringValue = @"Off";
+    } else if (pct < 15) {
+        _intensityValue.stringValue = [NSString stringWithFormat:@"Light (%d%%)", pct];
+    } else if (pct < 38) {
+        _intensityValue.stringValue = [NSString stringWithFormat:@"Cozy (%d%%)", pct];
+    } else if (pct < 72) {
+        _intensityValue.stringValue = [NSString stringWithFormat:@"Heavy (%d%%)", pct];
+    } else {
+        _intensityValue.stringValue = [NSString stringWithFormat:@"Storm (%d%%)", pct];
+    }
     _sizeValue.stringValue = [NSString stringWithFormat:@"%.1fx", s.flakeSize];
     if (fabs(s.wind) < 0.08) {
         _windValue.stringValue = @"Calm";
@@ -712,7 +759,6 @@ static const CGFloat kContentWidth = 296.0;
 }
 
 - (void)presetClicked:(NSSegmentedControl *)sender {
-    _activePresetIndex = sender.selectedSegment;
     [[SnowSettings shared] applyPreset:sender.selectedSegment];
     [self syncFromSettings];
     if (self.onPresetApplied) self.onPresetApplied();
@@ -724,7 +770,7 @@ static const CGFloat kContentWidth = 296.0;
     if (s.showSnow && s.intensity < 10.0) {
         s.intensity = 240.0;
     }
-    _activePresetIndex = -1;
+    s.activePresetIndex = -1;
     [s save];
     [self syncFromSettings];
 }
@@ -749,7 +795,7 @@ static const CGFloat kContentWidth = 296.0;
             s.garlandPreset = GarlandPresetOff;
         }
     }
-    _activePresetIndex = -1;
+    s.activePresetIndex = -1;
     [s save];
     [self syncFromSettings];
 }
@@ -791,8 +837,8 @@ static const CGFloat kContentWidth = 296.0;
 - (void)settingsChanged:(id)sender {
     SnowSettings *s = [SnowSettings shared];
     s.isEnabled = (_enabledSwitch.state == NSControlStateValueOn);
-    if (sender != _enabledSwitch) {
-        _activePresetIndex = -1;
+    if (sender != _enabledSwitch && sender != _pauseFSCheck && sender != _pauseLPCheck) {
+        s.activePresetIndex = -1;
     }
     s.intensity = _intensitySlider.doubleValue;
     if (sender == _intensitySlider) {
@@ -802,7 +848,9 @@ static const CGFloat kContentWidth = 296.0;
     }
     _tabContainer.alphaValue = s.isEnabled ? 1.0 : 0.45;
     _tabControl.alphaValue = s.isEnabled ? 1.0 : 0.55;
-    _presetControl.selectedSegment = _activePresetIndex;
+    _tabControl.enabled = s.isEnabled;
+    [self setControlsEnabled:s.isEnabled inView:_tabContainer];
+    _presetControl.selectedSegment = s.activePresetIndex;
     s.flakeSize = _sizeSlider.doubleValue;
     s.wind = _windSlider.doubleValue;
     s.maxDriftHeight = _driftSlider.doubleValue;
@@ -810,6 +858,8 @@ static const CGFloat kContentWidth = 296.0;
     s.accumulateOnBottom = (_bottomCheck.state == NSControlStateValueOn);
     s.cursorInteraction = (_cursorCheck.state == NSControlStateValueOn);
     s.showCornerFrost = (_frostCheck.state == NSControlStateValueOn);
+    s.pauseInFullscreen = (_pauseFSCheck.state == NSControlStateValueOn);
+    s.pauseOnLowPower = (_pauseLPCheck.state == NSControlStateValueOn);
     s.garlandPreset = (GarlandPreset)_garlandPresetControl.selectedSegment;
     if (s.garlandPreset != GarlandPresetOff) {
         _lastActiveGarlandPreset = s.garlandPreset;
@@ -845,7 +895,6 @@ static const CGFloat kContentWidth = 296.0;
 - (void)removeAllClicked:(id)sender { if (self.onRemoveAll) self.onRemoveAll(); }
 - (void)randomClicked:(id)sender { if (self.onRandomSurprise) self.onRandomSurprise(); }
 - (void)resetClicked:(id)sender {
-    _activePresetIndex = 0;
     if (self.onResetDefaults) self.onResetDefaults();
     [self syncFromSettings];
 }

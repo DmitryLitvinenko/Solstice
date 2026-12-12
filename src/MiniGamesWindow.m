@@ -1,5 +1,6 @@
 #import "MiniGamesWindow.h"
 #import "WinterAudioEngine.h"
+#import "SnowSettings.h"
 #import <QuartzCore/QuartzCore.h>
 #import <stdlib.h>
 #import <math.h>
@@ -40,6 +41,9 @@ typedef struct {
 
     BOOL _running;
     BOOL _finished;
+    BOOL _paused;
+    BOOL _keyLeft;
+    BOOL _keyRight;
     CGFloat _timeLeft;
     NSInteger _score;
     NSInteger _combo;
@@ -69,6 +73,30 @@ typedef struct {
 }
 
 - (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstResponder { return YES; }
+
+- (void)keyDown:(NSEvent *)event {
+    unsigned short code = event.keyCode;
+    if (code == 123 || code == 0) { // Left arrow or A
+        _keyLeft = YES;
+    } else if (code == 124 || code == 2) { // Right arrow or D
+        _keyRight = YES;
+    } else if (code == 49) { // Space: start or pause/resume
+        if (!_running) {
+            [self startRound];
+        } else {
+            _paused = !_paused;
+            _lastTime = CACurrentMediaTime();
+            self.needsDisplay = YES;
+        }
+    }
+}
+
+- (void)keyUp:(NSEvent *)event {
+    unsigned short code = event.keyCode;
+    if (code == 123 || code == 0) _keyLeft = NO;
+    else if (code == 124 || code == 2) _keyRight = NO;
+}
 
 - (instancetype)initWithFrame:(NSRect)frame {
     self = [super initWithFrame:frame];
@@ -117,10 +145,15 @@ typedef struct {
 }
 
 - (void)mouseDown:(NSEvent *)event {
+    [self.window makeFirstResponder:self];
     NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
     _targetX = MAX(32.0, MIN(self.bounds.size.width - 32.0, p.x));
     if (!_running) {
         [self startRound];
+    } else if (_paused) {
+        _paused = NO;
+        _lastTime = CACurrentMediaTime();
+        self.needsDisplay = YES;
     }
 }
 
@@ -128,6 +161,9 @@ typedef struct {
     [self stopRound];
     _running = YES;
     _finished = NO;
+    _paused = NO;
+    _keyLeft = NO;
+    _keyRight = NO;
     _timeLeft = 30.0;
     _score = 0;
     _combo = 0;
@@ -160,6 +196,9 @@ typedef struct {
         _timer = nil;
     }
     _running = NO;
+    _paused = NO;
+    _keyLeft = NO;
+    _keyRight = NO;
 }
 
 - (void)addPop:(int)pts tag:(int)tag atX:(CGFloat)x y:(CGFloat)y {
@@ -181,7 +220,7 @@ typedef struct {
     CGFloat dt = MIN(0.05, MAX(0.001, (CGFloat)(now - _lastTime)));
     _lastTime = now;
 
-    if (!_running) return;
+    if (!_running || _paused) return;
 
     _animTime += dt;
     _timeLeft = MAX(0.0, _timeLeft - dt);
@@ -205,7 +244,12 @@ typedef struct {
         }
     }
 
-    // Responsive cat movement following mouse X inside the arena
+    // Responsive cat movement following keyboard arrows/AD or mouse X inside the arena
+    if (_keyLeft && !_keyRight) {
+        _targetX = MAX(32.0, _catX - 310.0 * dt);
+    } else if (_keyRight && !_keyLeft) {
+        _targetX = MIN(w - 32.0, _catX + 310.0 * dt);
+    }
     CGFloat dx = _targetX - _catX;
     if (fabs(dx) > 2.5) {
         _catDir = (dx >= 0.0) ? 1.0 : -1.0;
@@ -682,12 +726,13 @@ typedef struct {
         [fr drawAtPoint:NSMakePoint((w - fsz.width) * 0.5, 8.0) withAttributes:fa];
     }
 
-    // 8. Start / Time's Up overlay banner inside arena
-    if (!_running) {
-        CGContextSetRGBFillColor(ctx, 0.05, 0.09, 0.16, 0.56);
-        CGContextFillRect(ctx, CGRectMake(24, h * 0.30, w - 48, 72));
-        NSString *head = _finished ? [NSString stringWithFormat:@"🏆 Score: %ld", (long)_score] : @"🐟 Catch the Fish!";
-        NSString *sub  = _finished ? @"Click inside arena to play again" : @"Click to start • Move mouse to catch 🐟 & dodge ❄️";
+    // 8. Start / Pause / Time's Up overlay banner inside arena
+    if (!_running || _paused) {
+        CGContextSetRGBFillColor(ctx, 0.05, 0.09, 0.16, 0.62);
+        CGPathRef box = CGPathCreateWithRoundedRect(CGRectMake(24, h * 0.30, w - 48, 72), 10.0, 10.0, NULL);
+        CGContextAddPath(ctx, box); CGContextFillPath(ctx); CGPathRelease(box);
+        NSString *head = _paused ? @"⏸ Paused" : (_finished ? [NSString stringWithFormat:@"🏆 Score: %ld", (long)_score] : @"🐟 Catch the Fish!");
+        NSString *sub  = _paused ? @"Press Space or click to resume" : (_finished ? @"Click or press Space to play again" : @"Click or Space • Mouse or ← → keys");
         NSDictionary *hAttrs = @{ NSFontAttributeName: [NSFont boldSystemFontOfSize:15], NSForegroundColorAttributeName: [NSColor whiteColor] };
         NSDictionary *sAttrs = @{ NSFontAttributeName: [NSFont systemFontOfSize:10.5 weight:NSFontWeightMedium],
                                   NSForegroundColorAttributeName: [NSColor colorWithCalibratedRed:0.84 green:0.94 blue:1.0 alpha:0.95] };
@@ -742,7 +787,10 @@ static const int kBrkCols = 8;
 
     BOOL _running;
     BOOL _gameOver;
+    BOOL _paused;
     BOOL _ballStuck;
+    BOOL _keyLeft;
+    BOOL _keyRight;
     NSInteger _score;
     NSInteger _lives;
     NSInteger _level;
@@ -764,6 +812,32 @@ static const int kBrkCols = 8;
 }
 
 - (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstResponder { return YES; }
+
+- (void)keyDown:(NSEvent *)event {
+    unsigned short code = event.keyCode;
+    if (code == 123 || code == 0) { // Left arrow or A
+        _keyLeft = YES;
+    } else if (code == 124 || code == 2) { // Right arrow or D
+        _keyRight = YES;
+    } else if (code == 49) { // Space: start / launch / pause
+        if (!_running) {
+            [self startNewGame];
+        } else if (_ballStuck) {
+            [self launchStuckBall];
+        } else {
+            _paused = !_paused;
+            _lastTime = CACurrentMediaTime();
+            [self setNeedsDisplay:YES];
+        }
+    }
+}
+
+- (void)keyUp:(NSEvent *)event {
+    unsigned short code = event.keyCode;
+    if (code == 123 || code == 0) _keyLeft = NO;
+    else if (code == 124 || code == 2) _keyRight = NO;
+}
 
 - (instancetype)initWithFrame:(NSRect)frame {
     self = [super initWithFrame:frame];
@@ -812,9 +886,14 @@ static const int kBrkCols = 8;
 }
 
 - (void)mouseDown:(NSEvent *)event {
+    [self.window makeFirstResponder:self];
     [self mouseMoved:event];
     if (!_running) {
         [self startNewGame];
+    } else if (_paused) {
+        _paused = NO;
+        _lastTime = CACurrentMediaTime();
+        [self setNeedsDisplay:YES];
     } else if (_ballStuck) {
         [self launchStuckBall];
     }
@@ -897,6 +976,9 @@ static const int kBrkCols = 8;
     [self stopGame];
     _running = YES;
     _gameOver = NO;
+    _paused = NO;
+    _keyLeft = NO;
+    _keyRight = NO;
     _score = 0;
     _lives = 3;
     _level = 1;
@@ -930,6 +1012,9 @@ static const int kBrkCols = 8;
         _timer = nil;
     }
     _running = NO;
+    _paused = NO;
+    _keyLeft = NO;
+    _keyRight = NO;
     [self setNeedsDisplay:YES];
 }
 
@@ -987,7 +1072,7 @@ static const int kBrkCols = 8;
 }
 
 - (void)tick {
-    if (!_running) return;
+    if (!_running || _paused) return;
     CFTimeInterval now = CACurrentMediaTime();
     CGFloat dt = (CGFloat)MIN(0.04, MAX(0.004, now - _lastTime));
     _lastTime = now;
@@ -1007,7 +1092,12 @@ static const int kBrkCols = 8;
 
     CGFloat speedMul = (_slowTimer > 0.0) ? 0.72 : 1.0;
 
-    // Smooth paddle tracking
+    // Smooth paddle tracking (keyboard ← → / A D or mouse!)
+    if (_keyLeft && !_keyRight) {
+        _targetX = MAX(padW * 0.5 + 4.0, _paddleX - 380.0 * dt);
+    } else if (_keyRight && !_keyLeft) {
+        _targetX = MIN(w - padW * 0.5 - 4.0, _paddleX + 380.0 * dt);
+    }
     CGFloat dx = _targetX - _paddleX;
     _paddleX += dx * MIN(1.0, dt * 22.0);
     _paddleX = MAX(padW * 0.5 + 4.0, MIN(w - padW * 0.5 - 4.0, _paddleX));
@@ -1337,14 +1427,14 @@ static const int kBrkCols = 8;
     }
     CGContextRestoreGState(ctx);
 
-    // 7. Start / Game Over / Launch hint overlay
-    if (!_running) {
-        CGContextSetRGBFillColor(ctx, 0.05, 0.09, 0.16, 0.62);
+    // 7. Start / Pause / Game Over / Launch hint overlay
+    if (!_running || _paused) {
+        CGContextSetRGBFillColor(ctx, 0.05, 0.09, 0.16, 0.64);
         CGPathRef box = CGPathCreateWithRoundedRect(CGRectMake(24, h * 0.42, w - 48, 72), 10.0, 10.0, NULL);
         CGContextAddPath(ctx, box); CGContextFillPath(ctx); CGPathRelease(box);
 
-        NSString *head = _gameOver ? [NSString stringWithFormat:@"🏆 Score: %ld (Lvl %ld)", (long)_score, (long)_level] : @"🧱 Snowball Breaker!";
-        NSString *sub  = _gameOver ? @"Click inside arena to play again" : @"Click to start • Move mouse to bounce snowball";
+        NSString *head = _paused ? @"⏸ Paused" : (_gameOver ? [NSString stringWithFormat:@"🏆 Score: %ld (Lvl %ld)", (long)_score, (long)_level] : @"🧱 Snowball Breaker!");
+        NSString *sub  = _paused ? @"Press Space or click to resume" : (_gameOver ? @"Click or press Space to play again" : @"Click or Space • Mouse or ← → keys");
         NSDictionary *hAttrs = @{ NSFontAttributeName: [NSFont boldSystemFontOfSize:15], NSForegroundColorAttributeName: [NSColor whiteColor] };
         NSDictionary *sAttrs = @{ NSFontAttributeName: [NSFont systemFontOfSize:10.5 weight:NSFontWeightMedium],
                                   NSForegroundColorAttributeName: [NSColor colorWithCalibratedRed:0.84 green:0.94 blue:1.0 alpha:0.95] };
@@ -1353,7 +1443,7 @@ static const int kBrkCols = 8;
         [head drawAtPoint:NSMakePoint((w - hSz.width) * 0.5, h * 0.42 + 14) withAttributes:hAttrs];
         [sub drawAtPoint:NSMakePoint((w - sSz.width) * 0.5, h * 0.42 + 40) withAttributes:sAttrs];
     } else if (_ballStuck) {
-        NSString *hint = @"Click to launch snowball ❄️";
+        NSString *hint = @"Click or press Space to launch ❄️";
         NSDictionary *ha = @{ NSFontAttributeName: [NSFont systemFontOfSize:11 weight:NSFontWeightSemibold],
                               NSForegroundColorAttributeName: [NSColor colorWithCalibratedRed:0.86 green:0.96 blue:1.0 alpha:0.92] };
         NSSize sz = [hint sizeWithAttributes:ha];
@@ -1370,6 +1460,7 @@ static const int kBrkCols = 8;
 
 @implementation MiniGamesWindowController {
     NSPanel *_panel;
+    NSButton *_sfxToggleBtn;
     NSSegmentedControl *_gameSwitch;
     NSView *_tttContainer;
     NSView *_memContainer;
@@ -1444,6 +1535,7 @@ static const int kBrkCols = 8;
     _panel.titleVisibility = NSWindowTitleHidden;
     _panel.movableByWindowBackground = YES;
     _panel.floatingPanel = YES;
+    _panel.becomesKeyOnlyIfNeeded = NO;
     // Above snow overlay (NSStatusWindowLevel - 1) so falling snow & drifts NEVER cover the game board!
     _panel.level = NSStatusWindowLevel;
     _panel.hidesOnDeactivate = NO;
@@ -1467,8 +1559,16 @@ static const int kBrkCols = 8;
     title.font = [NSFont boldSystemFontOfSize:14];
     title.textColor = [NSColor whiteColor];
     title.alignment = NSTextAlignmentCenter;
-    title.frame = NSMakeRect(40, 424, 320, 22);
+    title.frame = NSMakeRect(48, 424, 304, 22);
     [bg addSubview:title];
+
+    _sfxToggleBtn = [NSButton buttonWithTitle:@"🔇" target:self action:@selector(toggleMiniGameSFX:)];
+    _sfxToggleBtn.bordered = NO;
+    _sfxToggleBtn.font = [NSFont systemFontOfSize:14];
+    _sfxToggleBtn.frame = NSMakeRect(358, 422, 28, 24);
+    _sfxToggleBtn.toolTip = @"Toggle game & action sound effects (SFX)";
+    [bg addSubview:_sfxToggleBtn];
+    [self syncSFXButton];
 
     _gameSwitch = [NSSegmentedControl segmentedControlWithLabels:@[@"❄️ Tic-Tac-Toe", @"🃏 Memory", @"🐟 Catch Fish", @"🧱 Breaker"]
                                                     trackingMode:NSSegmentSwitchTrackingSelectOne
@@ -1497,8 +1597,27 @@ static const int kBrkCols = 8;
     [self resetMemory];
 }
 
+- (void)syncSFXButton {
+    if (!_sfxToggleBtn) return;
+    BOOL on = [SnowSettings shared].soundEffectsEnabled;
+    _sfxToggleBtn.title = on ? @"🔊" : @"🔇";
+    _sfxToggleBtn.alphaValue = on ? 1.0 : 0.60;
+}
+
+- (void)toggleMiniGameSFX:(id)sender {
+    SnowSettings *s = [SnowSettings shared];
+    s.soundEffectsEnabled = !s.soundEffectsEnabled;
+    [s save];
+    [[WinterAudioEngine shared] applySettings:s];
+    [self syncSFXButton];
+    if (s.soundEffectsEnabled) {
+        [[WinterAudioEngine shared] playGameChimeWithPitch:659.25f];
+    }
+}
+
 - (void)showGame:(MiniGameKind)kind {
     [self ensurePanel];
+    [self syncSFXButton];
     _gameSwitch.selectedSegment = (NSInteger)kind;
     [self applySelectedGameTab];
     [_panel makeKeyAndOrderFront:nil];
@@ -1530,9 +1649,13 @@ static const int kBrkCols = 8;
     _breakerContainer.hidden = (sel != 3);
     if (sel != 2) {
         [_fishArena stopRound];
+    } else {
+        [_panel makeFirstResponder:_fishArena];
     }
     if (sel != 3) {
         [_breakerView stopGame];
+    } else {
+        [_panel makeFirstResponder:_breakerView];
     }
 }
 
