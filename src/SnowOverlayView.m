@@ -1,8 +1,59 @@
 #import "SnowOverlayView.h"
+#import "MetalSnowRenderer.h"
 #import <math.h>
 
+@interface SnowOverlayView ()
+- (void)drawStaticLayerInContext:(CGContextRef)ctx bounds:(CGRect)bounds;
+- (void)drawDynamicLayerInContext:(CGContextRef)ctx dirtyRect:(CGRect)dirtyRect;
+@end
+
+@interface SolsticeStaticLayerView : NSView
+@property (nonatomic, weak) SnowOverlayView *owner;
+@end
+
+@implementation SolsticeStaticLayerView
+- (BOOL)isFlipped { return YES; }
+- (BOOL)isOpaque { return NO; }
+- (NSView *)hitTest:(NSPoint)point { return nil; }
+- (void)drawRect:(NSRect)dirtyRect {
+    CGContextRef ctx = [[NSGraphicsContext currentContext] CGContext];
+    if (!ctx) return;
+    [self.owner drawStaticLayerInContext:ctx bounds:self.bounds];
+}
+@end
+
+@interface SolsticeDynamicLayerView : NSView
+@property (nonatomic, weak) SnowOverlayView *owner;
+@end
+
+@implementation SolsticeDynamicLayerView
+- (BOOL)isFlipped { return YES; }
+- (BOOL)isOpaque { return NO; }
+- (NSView *)hitTest:(NSPoint)point { return nil; }
+- (void)drawRect:(NSRect)dirtyRect {
+    CGContextRef ctx = [[NSGraphicsContext currentContext] CGContext];
+    if (!ctx) return;
+    [self.owner drawDynamicLayerInContext:ctx dirtyRect:dirtyRect];
+}
+@end
+
 @implementation SnowOverlayView {
+    SolsticeStaticLayerView *_staticView;
+    SolsticeDynamicLayerView *_dynamicView;
+    MetalSnowView *_metalSnowView;
+
+    uint64_t _lastRenderedDriftVersion;
+    NSUInteger _lastStaticSignature;
+    CFTimeInterval _lastStaticDrawTime;
+    BOOL _forceStaticRedraw;
+    BOOL _dynamicIsClear;
+    CGRect _lastDynamicDirtyRect;
+
     CGImageRef _flakeSprite;
+    CGImageRef _tuftSprite;
+    CGImageRef _crystalSprites[8];
+    CGImageRef _clodSprites[6][8];
+    CGImageRef _bulbSprites[4][5];
     CGImageRef _frostSprite;
     CGImageRef _warmGlowSprite;
     CGGradientRef _driftGradient;
@@ -24,15 +75,49 @@
         _scene = scene;
         self.wantsLayer = YES;
         self.layer.backgroundColor = [NSColor clearColor].CGColor;
-        self.layer.drawsAsynchronously = YES;
+
+        // 3-layer composited hierarchy:
+        // 1. Static layer (drifts, frost, garlands, tree) — redrawn on change / <=15 Hz
+        // 2. Dynamic layer (cat, snowmen, snowplows, effects, HUD) — sleeps at 0% CPU when empty
+        // 3. Metal GPU layer (all falling snow particles in 1 instanced draw call)
+        _staticView = [[SolsticeStaticLayerView alloc] initWithFrame:self.bounds];
+        _staticView.owner = self;
+        _staticView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        _staticView.wantsLayer = YES;
+        _staticView.layer.backgroundColor = [NSColor clearColor].CGColor;
+        [self addSubview:_staticView];
+
+        _dynamicView = [[SolsticeDynamicLayerView alloc] initWithFrame:self.bounds];
+        _dynamicView.owner = self;
+        _dynamicView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        _dynamicView.wantsLayer = YES;
+        _dynamicView.layer.backgroundColor = [NSColor clearColor].CGColor;
+        [self addSubview:_dynamicView];
+
+        _metalSnowView = [[MetalSnowView alloc] initWithFrame:self.bounds];
+        if (_metalSnowView.metalAvailable) {
+            [self addSubview:_metalSnowView];
+        }
+
         _flakeSprite = [self createFlakeSpriteOfSize:24];
+        if (!_metalSnowView.metalAvailable) {
+            _tuftSprite = [self createTuftSpriteOfSize:28];
+            for (int r = 0; r < 8; r++) {
+                CGFloat ang = (CGFloat)r * (CGFloat)(M_PI * 2.0 / 8.0);
+                _crystalSprites[r] = [self createCrystalSpriteOfSize:24 rotation:ang];
+                for (int v = 0; v < 6; v++) {
+                    _clodSprites[v][r] = [self createClodSpriteOfSize:32 variant:v rotation:ang];
+                }
+            }
+        }
+        [self buildGarlandBulbSprites];
         _frostSprite = [self createRadialSpriteOfSize:64 r:0.86 g:0.94 b:1.0 a:1.0];
         _warmGlowSprite = [self createRadialSpriteOfSize:64 r:1.0 g:0.78 b:0.36 a:1.0];
 
         CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
         CGFloat gradComps[8] = {
-            1.0, 1.0, 1.0, 0.98,
-            0.87, 0.93, 0.99, 0.88
+            1.0, 1.0, 1.0, 1.0,
+            0.90, 0.95, 1.0, 1.0
         };
         CGFloat locs[2] = { 0.0, 1.0 };
         _driftGradient = CGGradientCreateWithColorComponents(cs, gradComps, locs, 2);
@@ -40,25 +125,173 @@
         CGFloat shadowComps[4] = { 0.50, 0.64, 0.80, 0.42 };
         _shadowColor = CGColorCreate(cs, shadowComps);
 
-        CGFloat fillComps[4] = { 0.96, 0.98, 1.0, 0.95 };
+        CGFloat fillComps[4] = { 0.97, 0.99, 1.0, 1.0 };
         _snowFillColor = CGColorCreate(cs, fillComps);
 
         CGFloat dropComps[4] = { 0.0, 0.0, 0.0, 0.28 };
         _dropShadowColor = CGColorCreate(cs, dropComps);
 
         CGColorSpaceRelease(cs);
+
+        _forceStaticRedraw = YES;
+        _dynamicIsClear = NO;
+        _lastDynamicDirtyRect = CGRectNull;
     }
     return self;
 }
 
 - (void)dealloc {
     if (_flakeSprite) CGImageRelease(_flakeSprite);
+    if (_tuftSprite) CGImageRelease(_tuftSprite);
+    for (int r = 0; r < 8; r++) {
+        if (_crystalSprites[r]) CGImageRelease(_crystalSprites[r]);
+        for (int v = 0; v < 6; v++) {
+            if (_clodSprites[v][r]) CGImageRelease(_clodSprites[v][r]);
+        }
+    }
+    for (int p = 0; p < 4; p++) {
+        for (int c = 0; c < 5; c++) {
+            if (_bulbSprites[p][c]) CGImageRelease(_bulbSprites[p][c]);
+        }
+    }
     if (_frostSprite) CGImageRelease(_frostSprite);
     if (_warmGlowSprite) CGImageRelease(_warmGlowSprite);
     if (_driftGradient) CGGradientRelease(_driftGradient);
     if (_shadowColor) CGColorRelease(_shadowColor);
     if (_snowFillColor) CGColorRelease(_snowFillColor);
     if (_dropShadowColor) CGColorRelease(_dropShadowColor);
+}
+
+- (void)invalidateStaticLayer {
+    _forceStaticRedraw = YES;
+}
+
+- (NSUInteger)computeStaticSignatureWithSettings:(SnowSettings *)settings {
+    NSUInteger h = (NSUInteger)settings.isEnabled;
+    h = h * 31 + (NSUInteger)settings.showCornerFrost;
+    h = h * 31 + (NSUInteger)(_scene.isPrimaryScreen && settings.showTree);
+    h = h * 31 + (NSUInteger)settings.garlandPreset;
+    h = h * 31 + (NSUInteger)settings.garlandPattern;
+    h = h * 31 + (NSUInteger)settings.garlandPalette;
+    h = h * 31 + _scene.customGarlands.count;
+    h = h * 31 + _scene.windowGarlands.count;
+    h = h * 31 + _scene.frameGarlands.count;
+    h = h * 31 + (_scene.menuBarGarland != nil ? 1 : 0);
+    return h;
+}
+
+- (BOOL)hasAnimatedStaticElementsWithSettings:(SnowSettings *)settings {
+    if (_scene.isPrimaryScreen && settings.showTree) return YES;
+    if (settings.garlandPreset != GarlandPresetOff) return YES;
+    if (_scene.customGarlands.count > 0 || _scene.windowGarlands.count > 0) return YES;
+    return NO;
+}
+
+- (CGRect)computeDynamicDirtyRectWithSettings:(SnowSettings *)settings {
+    if (!settings.isEnabled) return CGRectNull;
+    if (!_metalSnowView.metalAvailable && _physics.flakeCount > 0) return self.bounds;
+    if (self.interactionMode != OverlayModeNone) return self.bounds;
+    if (_scene.tornado.active || _scene.explosionProgress > 0.0 ||
+        _scene.splats.count > 0 ||
+        _scene.thrownBalls.count > 0 || _scene.previewGarland != nil) {
+        return self.bounds;
+    }
+
+    CGRect r = CGRectNull;
+    if (_scene.isPrimaryScreen && settings.showCat) {
+        SnowCat *c = _scene.cat;
+        r = CGRectUnion(r, CGRectMake(c.x - 105.0, c.y - 120.0, 210.0, 150.0));
+        for (CatTreat *t in _scene.treats) {
+            r = CGRectUnion(r, CGRectMake(t.x - 22.0, t.y - 22.0, 44.0, 44.0));
+        }
+        if (settings.catLaserActive && _scene.hasLastMouse) {
+            r = CGRectUnion(r, CGRectMake(_scene.lastMouseLocal.x - 22.0, _scene.lastMouseLocal.y - 22.0, 44.0, 44.0));
+        }
+    }
+    if (_scene.isPrimaryScreen && settings.showSquidward) {
+        GrumpySquidward *sq = _scene.squidward;
+        r = CGRectUnion(r, CGRectMake(sq.x - 55.0, sq.y - 100.0, 110.0, 120.0));
+    }
+    for (Snowman *sm in _scene.snowmen) {
+        r = CGRectUnion(r, CGRectMake(sm.x - 65.0, sm.baseY - 145.0, 130.0, 160.0));
+    }
+    for (SnowPlow *p in _scene.plows) {
+        r = CGRectUnion(r, CGRectMake(p.x - 120.0, p.baseY - 105.0, 240.0, 125.0));
+    }
+    for (PatrickDive *pat in _scene.patricks) {
+        r = CGRectUnion(r, CGRectMake(pat.x - 65.0, pat.y - 65.0, 130.0, 130.0));
+    }
+    if (_scene.rollingBall.active) {
+        CGFloat pad = _scene.rollingBall.radius + 22.0;
+        r = CGRectUnion(r, CGRectMake(_scene.rollingBall.x - pad, _scene.rollingBall.y - pad, pad * 2.0, pad * 2.0));
+    }
+    for (FloatingPopup *pop in _scene.popups) {
+        r = CGRectUnion(r, CGRectMake(pop.x - 115.0, pop.y - 32.0, 230.0, 64.0));
+    }
+    if (!CGRectIsNull(r)) {
+        r = CGRectIntersection(CGRectIntegral(r), self.bounds);
+    }
+    return r;
+}
+
+- (void)renderFrameAtTime:(CFTimeInterval)now {
+    SnowSettings *settings = [SnowSettings shared];
+
+    // 1. Static layer: redraw immediately on urgent changes (window move/shake/plow/settings),
+    //    otherwise throttle to 15 Hz for animated garlands/tree or 10 Hz for slow drift growth,
+    //    and skip completely when nothing changed!
+    NSUInteger sig = [self computeStaticSignatureWithSettings:settings];
+    BOOL sigChanged = (sig != _lastStaticSignature);
+    BOOL urgent = _forceStaticRedraw || sigChanged || _physics.urgentStaticDirty;
+    BOOL driftChanged = (_physics.driftVersion != _lastRenderedDriftVersion);
+    BOOL hasAnimStatic = settings.isEnabled && [self hasAnimatedStaticElementsWithSettings:settings];
+
+    BOOL shouldDrawStatic = NO;
+    if (urgent) {
+        shouldDrawStatic = YES;
+    } else if (hasAnimStatic && (now - _lastStaticDrawTime) >= (1.0 / 15.0)) {
+        shouldDrawStatic = YES;
+    } else if (driftChanged && (now - _lastStaticDrawTime) >= (1.0 / 10.0)) {
+        shouldDrawStatic = YES;
+    }
+
+    if (shouldDrawStatic) {
+        _lastStaticSignature = sig;
+        _lastRenderedDriftVersion = _physics.driftVersion;
+        _lastStaticDrawTime = now;
+        _forceStaticRedraw = NO;
+        [_physics consumeUrgentStaticDirty];
+        _staticView.needsDisplay = YES;
+    }
+
+    // 2. Dynamic layer: tight dirty-rect redraw when entities are present, and 0% CPU sleep when empty!
+    CGRect curDirty = [self computeDynamicDirtyRectWithSettings:settings];
+    if (!CGRectIsNull(curDirty) && !CGRectIsEmpty(curDirty)) {
+        CGRect updateRect = CGRectIsNull(_lastDynamicDirtyRect)
+            ? curDirty
+            : CGRectIntersection(CGRectUnion(_lastDynamicDirtyRect, curDirty), self.bounds);
+        _lastDynamicDirtyRect = curDirty;
+        _dynamicIsClear = NO;
+        if (CGRectEqualToRect(updateRect, self.bounds)) {
+            _dynamicView.needsDisplay = YES;
+        } else {
+            [_dynamicView setNeedsDisplayInRect:updateRect];
+        }
+    } else if (!_dynamicIsClear) {
+        CGRect clearRect = CGRectIsNull(_lastDynamicDirtyRect) ? self.bounds : _lastDynamicDirtyRect;
+        _lastDynamicDirtyRect = CGRectNull;
+        _dynamicIsClear = YES;
+        [_dynamicView setNeedsDisplayInRect:clearRect];
+    }
+
+    // 3. GPU Metal snow particle layer (1 instanced draw call; skips entirely when empty & clear)
+    if (_metalSnowView.metalAvailable) {
+        if (settings.isEnabled && _physics.flakeCount > 0) {
+            [_metalSnowView renderFlakes:_physics.flakes count:_physics.flakeCount];
+        } else {
+            [_metalSnowView clearIfNeeded];
+        }
+    }
 }
 
 #pragma mark - Interactive Input (Sculpting & Snowball Fight)
@@ -149,6 +382,170 @@
     return img;
 }
 
+- (CGImageRef)createTuftSpriteOfSize:(int)size {
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(NULL, (size_t)size, (size_t)size, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+    if (!ctx) { CGColorSpaceRelease(cs); return NULL; }
+    CGFloat s = (CGFloat)size;
+    // Irregular 4-lobe fluffy snow tuft (organic, non-circular!)
+    CGContextSetRGBFillColor(ctx, 0.96, 0.98, 1.0, 0.88);
+    CGContextFillEllipseInRect(ctx, CGRectMake(s * 0.22, s * 0.20, s * 0.44, s * 0.42));
+    CGContextFillEllipseInRect(ctx, CGRectMake(s * 0.36, s * 0.32, s * 0.44, s * 0.40));
+    CGContextFillEllipseInRect(ctx, CGRectMake(s * 0.16, s * 0.38, s * 0.38, s * 0.38));
+    CGContextSetRGBFillColor(ctx, 1.0, 1.0, 1.0, 0.96);
+    CGContextFillEllipseInRect(ctx, CGRectMake(s * 0.28, s * 0.26, s * 0.40, s * 0.38));
+    CGImageRef img = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    CGColorSpaceRelease(cs);
+    return img;
+}
+
+- (CGImageRef)createCrystalSpriteOfSize:(int)size rotation:(CGFloat)rotation {
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(NULL, (size_t)size, (size_t)size, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+    if (!ctx) { CGColorSpaceRelease(cs); return NULL; }
+    CGFloat c = size * 0.5;
+    CGFloat arm = size * 0.42;
+
+    CGContextTranslateCTM(ctx, c, c);
+    CGContextRotateCTM(ctx, rotation);
+    CGContextTranslateCTM(ctx, -c, -c);
+
+    // Soft center glow
+    CGContextSetRGBFillColor(ctx, 0.92, 0.97, 1.0, 0.45);
+    CGContextFillEllipseInRect(ctx, CGRectMake(c - arm * 0.45, c - arm * 0.45, arm * 0.9, arm * 0.9));
+
+    // Crisp 6-pointed dendrite crystal arms with tiny side branches
+    CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.96);
+    CGContextSetLineCap(ctx, kCGLineCapRound);
+    for (int i = 0; i < 6; i++) {
+        CGFloat ang = i * (M_PI / 3.0);
+        CGFloat dx = cos(ang);
+        CGFloat dy = sin(ang);
+        CGContextSetLineWidth(ctx, 1.45);
+        CGContextMoveToPoint(ctx, c, c);
+        CGContextAddLineToPoint(ctx, c + dx * arm, c + dy * arm);
+        CGContextStrokePath(ctx);
+
+        // Little V-shaped crystal branches at 60% along each arm
+        CGFloat bx = c + dx * arm * 0.62;
+        CGFloat by = c + dy * arm * 0.62;
+        CGFloat bLen = arm * 0.30;
+        CGContextSetLineWidth(ctx, 1.1);
+        CGContextMoveToPoint(ctx, bx, by);
+        CGContextAddLineToPoint(ctx, bx + cos(ang + 0.72) * bLen, by + sin(ang + 0.72) * bLen);
+        CGContextMoveToPoint(ctx, bx, by);
+        CGContextAddLineToPoint(ctx, bx + cos(ang - 0.72) * bLen, by + sin(ang - 0.72) * bLen);
+        CGContextStrokePath(ctx);
+    }
+
+    CGImageRef img = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    CGColorSpaceRelease(cs);
+    return img;
+}
+
+- (CGImageRef)createClodSpriteOfSize:(int)size variant:(int)variant rotation:(CGFloat)rotation {
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(NULL, (size_t)size, (size_t)size, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+    if (!ctx) { CGColorSpaceRelease(cs); return NULL; }
+    CGFloat s = (CGFloat)size;
+    CGContextTranslateCTM(ctx, s * 0.5, s * 0.5);
+    CGContextRotateCTM(ctx, rotation);
+    CGContextTranslateCTM(ctx, -s * 0.5, -s * 0.5);
+    CGMutablePathRef path = CGPathCreateMutable();
+
+    switch (variant % 6) {
+        case 0: // Wide broken roof-snow slab (elongated & jagged)
+            CGPathMoveToPoint(path, NULL, s * 0.06, s * 0.56);
+            CGPathAddLineToPoint(path, NULL, s * 0.20, s * 0.32);
+            CGPathAddLineToPoint(path, NULL, s * 0.52, s * 0.28);
+            CGPathAddLineToPoint(path, NULL, s * 0.78, s * 0.34);
+            CGPathAddLineToPoint(path, NULL, s * 0.94, s * 0.50);
+            CGPathAddLineToPoint(path, NULL, s * 0.84, s * 0.68);
+            CGPathAddLineToPoint(path, NULL, s * 0.56, s * 0.72);
+            CGPathAddLineToPoint(path, NULL, s * 0.28, s * 0.66);
+            CGPathAddLineToPoint(path, NULL, s * 0.10, s * 0.68);
+            break;
+        case 1: // Angular fractured snow wedge
+            CGPathMoveToPoint(path, NULL, s * 0.14, s * 0.76);
+            CGPathAddLineToPoint(path, NULL, s * 0.34, s * 0.16);
+            CGPathAddLineToPoint(path, NULL, s * 0.62, s * 0.24);
+            CGPathAddLineToPoint(path, NULL, s * 0.88, s * 0.62);
+            CGPathAddLineToPoint(path, NULL, s * 0.64, s * 0.82);
+            CGPathAddLineToPoint(path, NULL, s * 0.36, s * 0.70);
+            break;
+        case 2: // Long broken snow shelf strip
+            CGPathMoveToPoint(path, NULL, s * 0.05, s * 0.44);
+            CGPathAddLineToPoint(path, NULL, s * 0.30, s * 0.36);
+            CGPathAddLineToPoint(path, NULL, s * 0.68, s * 0.32);
+            CGPathAddLineToPoint(path, NULL, s * 0.95, s * 0.40);
+            CGPathAddLineToPoint(path, NULL, s * 0.90, s * 0.58);
+            CGPathAddLineToPoint(path, NULL, s * 0.60, s * 0.56);
+            CGPathAddLineToPoint(path, NULL, s * 0.36, s * 0.64);
+            CGPathAddLineToPoint(path, NULL, s * 0.08, s * 0.58);
+            break;
+        case 3: // Asymmetric bumpy drift chunk
+            CGPathMoveToPoint(path, NULL, s * 0.12, s * 0.52);
+            CGPathAddLineToPoint(path, NULL, s * 0.24, s * 0.22);
+            CGPathAddLineToPoint(path, NULL, s * 0.48, s * 0.14);
+            CGPathAddLineToPoint(path, NULL, s * 0.70, s * 0.28);
+            CGPathAddLineToPoint(path, NULL, s * 0.90, s * 0.46);
+            CGPathAddLineToPoint(path, NULL, s * 0.78, s * 0.74);
+            CGPathAddLineToPoint(path, NULL, s * 0.52, s * 0.84);
+            CGPathAddLineToPoint(path, NULL, s * 0.26, s * 0.78);
+            break;
+        case 4: // L-shaped broken snow crust
+            CGPathMoveToPoint(path, NULL, s * 0.14, s * 0.22);
+            CGPathAddLineToPoint(path, NULL, s * 0.44, s * 0.16);
+            CGPathAddLineToPoint(path, NULL, s * 0.52, s * 0.48);
+            CGPathAddLineToPoint(path, NULL, s * 0.88, s * 0.52);
+            CGPathAddLineToPoint(path, NULL, s * 0.82, s * 0.78);
+            CGPathAddLineToPoint(path, NULL, s * 0.24, s * 0.76);
+            CGPathAddLineToPoint(path, NULL, s * 0.12, s * 0.54);
+            break;
+        default: // Ragged crumbling cluster of ragged snow bits
+            CGPathMoveToPoint(path, NULL, s * 0.10, s * 0.42);
+            CGPathAddLineToPoint(path, NULL, s * 0.30, s * 0.24);
+            CGPathAddLineToPoint(path, NULL, s * 0.46, s * 0.34);
+            CGPathAddLineToPoint(path, NULL, s * 0.68, s * 0.18);
+            CGPathAddLineToPoint(path, NULL, s * 0.88, s * 0.38);
+            CGPathAddLineToPoint(path, NULL, s * 0.72, s * 0.60);
+            CGPathAddLineToPoint(path, NULL, s * 0.82, s * 0.76);
+            CGPathAddLineToPoint(path, NULL, s * 0.48, s * 0.72);
+            CGPathAddLineToPoint(path, NULL, s * 0.22, s * 0.82);
+            CGPathAddLineToPoint(path, NULL, s * 0.16, s * 0.58);
+            break;
+    }
+    CGPathCloseSubpath(path);
+
+    // Main bright snow body
+    CGContextSetRGBFillColor(ctx, 0.95, 0.98, 1.0, 0.96);
+    CGContextAddPath(ctx, path);
+    CGContextFillPath(ctx);
+
+    // Subtle cool icy shading along the bottom edge (clipped to the chunk silhouette)
+    CGContextSaveGState(ctx);
+    CGContextAddPath(ctx, path);
+    CGContextClip(ctx);
+    CGContextSetRGBFillColor(ctx, 0.78, 0.88, 0.98, 0.52);
+    CGContextFillRect(ctx, CGRectMake(0, s * 0.56, s, s * 0.44));
+    CGContextRestoreGState(ctx);
+
+    // Crisp sunlit snow edge
+    CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.92);
+    CGContextSetLineWidth(ctx, 1.2);
+    CGContextSetLineJoin(ctx, kCGLineJoinRound);
+    CGContextAddPath(ctx, path);
+    CGContextStrokePath(ctx);
+    CGPathRelease(path);
+
+    CGImageRef img = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    CGColorSpaceRelease(cs);
+    return img;
+}
+
 - (CGImageRef)createRadialSpriteOfSize:(int)size r:(CGFloat)r g:(CGFloat)g b:(CGFloat)b a:(CGFloat)a {
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef ctx = CGBitmapContextCreate(NULL, (size_t)size, (size_t)size, 8, 0, cs, kCGImageAlphaPremultipliedLast);
@@ -167,38 +564,98 @@
 
 #pragma mark - Main Draw
 
-- (void)drawRect:(NSRect)dirtyRect {
-    CGContextRef ctx = [[NSGraphicsContext currentContext] CGContext];
-    if (!ctx) return;
+- (void)buildGarlandBulbSprites {
+    const CGFloat palettes[4][5][3] = {
+        { // Classic
+            { 1.00, 0.30, 0.28 }, { 1.00, 0.82, 0.24 }, { 0.32, 0.84, 1.00 },
+            { 0.38, 0.94, 0.52 }, { 1.00, 0.52, 0.84 }
+        },
+        { // Warm Gold
+            { 1.00, 0.86, 0.50 }, { 1.00, 0.86, 0.50 }, { 1.00, 0.86, 0.50 },
+            { 1.00, 0.86, 0.50 }, { 1.00, 0.86, 0.50 }
+        },
+        { // Ice Blue
+            { 0.35, 0.82, 1.00 }, { 0.78, 0.94, 1.00 }, { 0.45, 0.65, 1.00 },
+            { 0.92, 0.98, 1.00 }, { 0.30, 0.90, 0.95 }
+        },
+        { // Candy
+            { 1.00, 0.20, 0.24 }, { 1.00, 0.96, 0.96 }, { 1.00, 0.24, 0.30 },
+            { 1.00, 0.92, 0.92 }, { 0.95, 0.16, 0.22 }
+        }
+    };
+    for (int p = 0; p < 4; p++) {
+        for (int c = 0; c < 5; c++) {
+            _bulbSprites[p][c] = [self createBulbSpriteOfSize:36
+                                                            r:palettes[p][c][0]
+                                                            g:palettes[p][c][1]
+                                                            b:palettes[p][c][2]];
+        }
+    }
+}
 
-    CGContextClearRect(ctx, self.bounds);
+- (CGImageRef)createBulbSpriteOfSize:(int)size r:(CGFloat)r g:(CGFloat)g b:(CGFloat)b {
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(NULL, (size_t)size, (size_t)size, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+    if (!ctx) { CGColorSpaceRelease(cs); return NULL; }
+    CGFloat s = (CGFloat)size;
+    // Note: drawn in unflipped bitmap coords so when blitted via CGContextDrawImage in a flipped NSView,
+    // y=0 maps to the top (wire) and y=s maps to the bottom (hanging bulb).
+    CGFloat cx = s * 0.5;
+    CGFloat wireY = s * 0.25; // 9px from top of 36px sprite
+
+    // Soft radial glowing halo centered on the bulb
+    CGFloat comps[12] = {
+        r, g, b, 0.42,
+        r, g, b, 0.16,
+        r, g, b, 0.0
+    };
+    CGFloat locs[3] = { 0.0, 0.45, 1.0 };
+    CGGradientRef grad = CGGradientCreateWithColorComponents(cs, comps, locs, 3);
+    CGPoint glowCenter = CGPointMake(cx, wireY + 7.5);
+    CGContextDrawRadialGradient(ctx, grad, glowCenter, 0, glowCenter, s * 0.46, 0);
+    CGGradientRelease(grad);
+
+    // Socket cap
+    CGContextSetRGBFillColor(ctx, 0.18, 0.22, 0.20, 0.94);
+    CGContextFillRect(ctx, CGRectMake(cx - 2.0, wireY - 0.5, 4.0, 3.2));
+
+    // Glass teardrop bulb
+    CGContextSetRGBFillColor(ctx, r, g, b, 0.96);
+    CGContextFillEllipseInRect(ctx, CGRectMake(cx - 3.4, wireY + 2.5, 6.8, 9.5));
+
+    // Specular highlight
+    CGContextSetRGBFillColor(ctx, 1.0, 1.0, 1.0, 0.80);
+    CGContextFillEllipseInRect(ctx, CGRectMake(cx - 1.4, wireY + 4.2, 2.2, 3.4));
+
+    CGImageRef img = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    CGColorSpaceRelease(cs);
+    return img;
+}
+
+#pragma mark - Split Layer Rendering (Static vs Dynamic)
+
+- (void)drawStaticLayerInContext:(CGContextRef)ctx bounds:(CGRect)bounds {
+    CGContextClearRect(ctx, bounds);
     SnowSettings *settings = [SnowSettings shared];
+    if (!settings.isEnabled) return;
 
     // 0. Subtle corner frost vignette
     if (settings.showCornerFrost) {
         [self drawCornerFrostInContext:ctx];
     }
 
-    // 1. Window icicles & snowdrifts back-to-front
+    // 1. Window snowdrifts back-to-front
     NSArray<NSNumber *> *ordered = _physics.orderedWindowIDs;
     for (NSInteger i = (NSInteger)ordered.count - 1; i >= 0; i--) {
         NSNumber *idNum = ordered[(NSUInteger)i];
-        if (settings.showIcicles) {
-            WindowIcicles *ic = _scene.windowIcicles[idNum];
-            if (ic) [self drawWindowIcicles:ic inContext:ctx];
-        }
         SnowDrift *drift = _physics.windowDrifts[idNum];
         if (drift && [drift maxCurrentHeight] > 0.6) {
             [self drawDrift:drift inContext:ctx];
         }
     }
 
-    // Falling ice shards
-    for (FallingShard *sh in _scene.fallingShards) {
-        [self drawFallingShard:sh inContext:ctx];
-    }
-
-    // 1b. Garlands (presets: Top Bar, All Windows, Top + Windows, Frame + custom & preview)
+    // 1b. Garlands (presets: Top Bar, All Windows, Top + Windows, Frame + custom)
     BOOL showTop = (settings.garlandPreset == GarlandPresetTopBar ||
                     settings.garlandPreset == GarlandPresetTopAndWindows ||
                     settings.garlandPreset == GarlandPresetFrame);
@@ -229,16 +686,29 @@
         }
         CGContextRestoreGState(ctx);
     }
-    if (_scene.previewGarland) {
-        [self drawGarland:_scene.previewGarland pattern:settings.garlandPattern palette:settings.garlandPalette inContext:ctx];
-    }
 
     // 2. Realistic Christmas tree with garland (primary screen)
     if (_scene.isPrimaryScreen && settings.showTree) {
         [self drawRealisticTreeInContext:ctx];
     }
 
-    // 3. Snowmen (clipped to visible window spans so rear snowmen hide behind front windows!)
+    // 3. Bottom-of-screen snowdrift
+    if ([_physics.bottomDrift maxCurrentHeight] > 0.6) {
+        [self drawDrift:_physics.bottomDrift inContext:ctx];
+    }
+}
+
+- (void)drawDynamicLayerInContext:(CGContextRef)ctx dirtyRect:(CGRect)dirtyRect {
+    CGContextClearRect(ctx, dirtyRect);
+    SnowSettings *settings = [SnowSettings shared];
+    if (!settings.isEnabled) return;
+
+    // Live dragging preview garland
+    if (_scene.previewGarland) {
+        [self drawGarland:_scene.previewGarland pattern:settings.garlandPattern palette:settings.garlandPalette inContext:ctx];
+    }
+
+    // Snowmen (clipped to visible window spans so rear snowmen hide behind front windows!)
     for (Snowman *sm in _scene.snowmen) {
         CGContextSaveGState(ctx);
         if (sm.windowID == 0 || [self clipContext:ctx toVisibleSpansOfDrift:_physics.windowDrifts[@(sm.windowID)]]) {
@@ -247,7 +717,7 @@
         CGContextRestoreGState(ctx);
     }
 
-    // 4. Desktop cat, treats, laser dot & Labs characters
+    // Desktop cat, treats, laser dot & Labs characters
     for (PatrickDive *pat in _scene.patricks) {
         [self drawPatrick:pat inContext:ctx];
     }
@@ -264,7 +734,7 @@
         }
     }
 
-    // 5. Snowplow trucks (clipped to visible window spans so plows drive BEHIND overlapping front windows!)
+    // Snowplow trucks (clipped to visible window spans so plows drive BEHIND overlapping front windows!)
     for (SnowPlow *plow in _scene.plows) {
         CGContextSaveGState(ctx);
         if (plow.windowID == 0 || [self clipContext:ctx toVisibleSpansOfDrift:_physics.windowDrifts[@(plow.windowID)]]) {
@@ -273,17 +743,12 @@
         CGContextRestoreGState(ctx);
     }
 
-    // 6. Bottom-of-screen snowdrift
-    if ([_physics.bottomDrift maxCurrentHeight] > 0.6) {
-        [self drawDrift:_physics.bottomDrift inContext:ctx];
-    }
-
-    // 7. Rolling snowball under cursor (sculpting mode)
+    // Rolling snowball under cursor (sculpting mode)
     if (_scene.rollingBall.active) {
         [self drawRollingBall:_scene.rollingBall inContext:ctx];
     }
 
-    // 8. Snowball fight splats, flying snowballs, tornado & explosion
+    // Snowball fight splats, flying snowballs, tornado & explosion
     for (SnowSplat *sp in _scene.splats) {
         [self drawSplat:sp inContext:ctx];
     }
@@ -297,22 +762,43 @@
         [self drawExplosion:_scene.explosionProgress inContext:ctx];
     }
 
-    // 9. Falling flakes & clumps (fast low-interpolation sprite blitting)
-    SnowFlake *flakes = _physics.flakes;
-    NSInteger count = _physics.flakeCount;
-    if (_flakeSprite) {
-        CGContextSetInterpolationQuality(ctx, kCGInterpolationLow);
+    // CPU fallback for snow particles ONLY if Metal is unavailable
+    if (!_metalSnowView.metalAvailable && _flakeSprite) {
+        SnowFlake *flakes = _physics.flakes;
+        NSInteger count = _physics.flakeCount;
+        CGContextSetInterpolationQuality(ctx, kCGInterpolationNone);
+        const CGFloat invStep = 8.0 / (CGFloat)(M_PI * 2.0);
+        CGFloat lastAlpha = -1.0;
         for (NSInteger i = 0; i < count; i++) {
             SnowFlake f = flakes[i];
-            CGFloat d = f.radius * 2.4;
-            CGRect r = CGRectMake(f.x - d * 0.5, f.y - d * 0.5, d, d);
-            CGContextSetAlpha(ctx, f.alpha);
-            CGContextDrawImage(ctx, r, _flakeSprite);
+            CGImageRef sprite = _flakeSprite;
+            CGFloat scaleMul = 2.4;
+            if (f.kind == FlakeKindCrystal) {
+                int rot = ((int)floor(f.angle * invStep)) & 7;
+                if (_crystalSprites[rot]) sprite = _crystalSprites[rot];
+                scaleMul = 2.8;
+            } else if (f.kind == FlakeKindTuft || f.kind == FlakeKindPowder) {
+                if (_tuftSprite) sprite = _tuftSprite;
+                scaleMul = 2.4;
+            } else if (f.kind == FlakeKindClod) {
+                int rot = ((int)floor(f.angle * invStep)) & 7;
+                CGImageRef clod = _clodSprites[f.variant % 6][rot];
+                if (clod) sprite = clod;
+                scaleMul = 2.9;
+            }
+
+            if (fabs(f.alpha - lastAlpha) > 0.08) {
+                CGContextSetAlpha(ctx, f.alpha);
+                lastAlpha = f.alpha;
+            }
+            CGFloat d = f.radius * scaleMul;
+            CGContextDrawImage(ctx, CGRectMake(f.x - d * 0.5, f.y - d * 0.5, d, d), sprite);
         }
         CGContextSetAlpha(ctx, 1.0);
+        CGContextSetInterpolationQuality(ctx, kCGInterpolationLow);
     }
 
-    // 10. Score popups & HUD banner
+    // Score popups & HUD banner
     for (FloatingPopup *pop in _scene.popups) {
         [self drawFloatingPopup:pop];
     }
@@ -399,7 +885,8 @@
             CGContextAddPath(ctx, path);
             CGContextClip(ctx);
             CGContextDrawLinearGradient(
-                ctx, _driftGradient, CGPointMake(0, baseY - maxH), CGPointMake(0, baseY), 0
+                ctx, _driftGradient, CGPointMake(0, baseY - maxH), CGPointMake(0, baseY),
+                kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation
             );
             CGContextRestoreGState(ctx);
 
@@ -976,6 +1463,37 @@
     CGContextStrokePath(ctx);
 
     CGContextRestoreGState(ctx);
+
+    // Cute speech/thought cloud bubble above cat's head (unflipped!)
+    if (c.bubbleText.length > 0 && c.bubbleTimer > 0.0) {
+        CGFloat alpha = MIN(1.0, c.bubbleTimer * 2.2);
+        CGFloat bx = c.x + c.dir * 8.0;
+        CGFloat by = c.y - 54.0;
+        NSDictionary *attrs = @{
+            NSFontAttributeName: [NSFont systemFontOfSize:11 weight:NSFontWeightSemibold],
+            NSForegroundColorAttributeName: [NSColor colorWithCalibratedRed:0.14 green:0.16 blue:0.20 alpha:alpha]
+        };
+        NSSize sz = [c.bubbleText sizeWithAttributes:attrs];
+        CGFloat pw = sz.width + 14.0;
+        CGFloat ph = sz.height + 7.0;
+        CGRect pillRect = CGRectMake(bx - pw * 0.5, by - ph * 0.5, pw, ph);
+
+        NSBezierPath *cloud = [NSBezierPath bezierPathWithRoundedRect:pillRect xRadius:ph * 0.5 yRadius:ph * 0.5];
+        [[NSColor colorWithCalibratedWhite:1.0 alpha:0.92 * alpha] setFill];
+        [cloud fill];
+        [[NSColor colorWithCalibratedRed:0.74 green:0.82 blue:0.90 alpha:0.75 * alpha] setStroke];
+        cloud.lineWidth = 1.0;
+        [cloud stroke];
+
+        // Two tiny thought-bubble dots leading down to cat's head
+        NSBezierPath *dot1 = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(bx - 3.0, CGRectGetMaxY(pillRect) + 2.0, 4.5, 4.5)];
+        [[NSColor colorWithCalibratedWhite:1.0 alpha:0.90 * alpha] setFill];
+        [dot1 fill];
+        NSBezierPath *dot2 = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(bx - 1.5, CGRectGetMaxY(pillRect) + 7.5, 3.0, 3.0)];
+        [dot2 fill];
+
+        [c.bubbleText drawAtPoint:NSMakePoint(pillRect.origin.x + 7.0, pillRect.origin.y + 3.0) withAttributes:attrs];
+    }
 }
 
 #pragma mark - Snowplow Truck
@@ -985,18 +1503,6 @@
 
     CGContextTranslateCTM(ctx, p.x, p.baseY);
     CGContextScaleCTM(ctx, p.dir * 1.32, 1.32); // Bigger, bolder snowplow truck!
-
-    // Warm headlight beam
-    CGMutablePathRef beam = CGPathCreateMutable();
-    CGPathMoveToPoint(beam, NULL, 20, -13);
-    CGPathAddLineToPoint(beam, NULL, 74, -26);
-    CGPathAddLineToPoint(beam, NULL, 74, -1);
-    CGPathAddLineToPoint(beam, NULL, 20, -7);
-    CGPathCloseSubpath(beam);
-    CGContextSetRGBFillColor(ctx, 1.0, 0.94, 0.62, 0.24);
-    CGContextAddPath(ctx, beam);
-    CGContextFillPath(ctx);
-    CGPathRelease(beam);
 
     // Chrome exhaust stack behind cab
     CGContextSetRGBFillColor(ctx, 0.76, 0.80, 0.85, 1.0);
@@ -1072,18 +1578,23 @@
     CGContextSetRGBFillColor(ctx, 1.0, 0.68, 0.06, 0.82 + 0.18 * flash);
     CGContextFillEllipseInRect(ctx, CGRectMake(5.2, -31.2, 4.6, 4.6));
 
-    // Heavy steel chassis & hydraulic push-arms to the plow blade
+    // Heavy steel chassis & hydraulic push-arms to the plow blade (scales 1.0x .. 2.0x with snow depth)
+    CGFloat bs = MAX(1.0, MIN(2.0, p.bladeScale > 0.1 ? p.bladeScale : 1.0));
     CGContextSetRGBFillColor(ctx, 0.18, 0.20, 0.24, 1.0);
     CGContextFillRect(ctx, CGRectMake(-25, -9.2, 46, 3.6));
     CGContextSetRGBStrokeColor(ctx, 0.30, 0.33, 0.38, 1.0);
     CGContextSetLineWidth(ctx, 2.2);
     CGContextMoveToPoint(ctx, 18, -7.5);
-    CGContextAddLineToPoint(ctx, 24.5, -9.5);
+    CGContextAddLineToPoint(ctx, 24.0 + 0.5 * bs, -1.5 - 8.0 * bs);
     CGContextMoveToPoint(ctx, 18, -11.5);
-    CGContextAddLineToPoint(ctx, 23.5, -15.0);
+    CGContextAddLineToPoint(ctx, 24.0 - 0.5 * bs, -1.5 - 13.5 * bs);
     CGContextStrokePath(ctx);
 
-    // Big curved steel snowplow blade + top orange marker rod
+    // Big curved steel snowplow blade + top orange marker rod (anchored at ground pivot 24.0, -1.5)
+    CGContextSaveGState(ctx);
+    CGContextTranslateCTM(ctx, 24.0, -1.5);
+    CGContextScaleCTM(ctx, bs, bs);
+    CGContextTranslateCTM(ctx, -24.0, 1.5);
     CGContextSetRGBStrokeColor(ctx, 0.96, 0.46, 0.06, 1.0);
     CGContextSetLineWidth(ctx, 4.4);
     CGContextSetLineCap(ctx, kCGLineCapRound);
@@ -1102,11 +1613,13 @@
     CGContextMoveToPoint(ctx, 24.0, -20.5);
     CGContextAddLineToPoint(ctx, 24.0, -26.5);
     CGContextStrokePath(ctx);
+    CGContextRestoreGState(ctx);
 
     // Growing rolling snowball pushed right in front of the plow blade!
     if (p.bladeSnowLoad > 0.4) {
         CGFloat ballR = MIN(18.0, 3.8 + p.bladeSnowLoad * 0.56);
-        CGPoint ballCenter = CGPointMake(29.0 + ballR * 0.82, -ballR);
+        CGFloat bladeTipX = 24.0 + 5.5 * bs;
+        CGPoint ballCenter = CGPointMake(bladeTipX + ballR * 0.82, -ballR);
         CGContextSaveGState(ctx);
         CGContextTranslateCTM(ctx, ballCenter.x, ballCenter.y);
         [self drawSnowballAt:CGPointZero radius:ballR inContext:ctx];
@@ -1184,7 +1697,7 @@
     [pop.text drawAtPoint:NSMakePoint(pop.x - sz.width * 0.5, pop.y - sz.height * 0.5) withAttributes:attrs];
 }
 
-#pragma mark - Corner Frost, Icicles & Garlands
+#pragma mark - Corner Frost & Garlands
 
 - (void)drawCornerFrostInContext:(CGContextRef)ctx {
     if (!_frostSprite) return;
@@ -1207,53 +1720,6 @@
     CGContextSetAlpha(ctx, 1.0);
 }
 
-- (void)drawWindowIcicles:(WindowIcicles *)ic inContext:(CGContextRef)ctx {
-    CGContextSaveGState(ctx);
-    for (NSUInteger i = 0; i < ic.offsets.count; i++) {
-        CGFloat len = ic.lengths[i].doubleValue;
-        if (len < 2.0) continue;
-        CGFloat x = ic.originX + ic.offsets[i].doubleValue;
-        if (x > ic.originX + ic.width - 10.0) continue;
-        CGFloat w = MAX(2.0, MIN(4.2, len * 0.19));
-
-        CGMutablePathRef path = CGPathCreateMutable();
-        CGPathMoveToPoint(path, NULL, x - w, ic.bottomY - 1.0);
-        CGPathAddLineToPoint(path, NULL, x + w, ic.bottomY - 1.0);
-        CGPathAddLineToPoint(path, NULL, x, ic.bottomY + len);
-        CGPathCloseSubpath(path);
-
-        CGContextSetRGBFillColor(ctx, 0.80, 0.92, 1.0, 0.72);
-        CGContextAddPath(ctx, path);
-        CGContextFillPath(ctx);
-
-        CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.78);
-        CGContextSetLineWidth(ctx, 0.7);
-        CGContextMoveToPoint(ctx, x - w * 0.45, ic.bottomY);
-        CGContextAddLineToPoint(ctx, x, ic.bottomY + len * 0.85);
-        CGContextStrokePath(ctx);
-
-        CGPathRelease(path);
-    }
-    CGContextRestoreGState(ctx);
-}
-
-- (void)drawFallingShard:(FallingShard *)sh inContext:(CGContextRef)ctx {
-    CGContextSaveGState(ctx);
-    CGContextTranslateCTM(ctx, sh.x, sh.y);
-    CGContextRotateCTM(ctx, sh.angle);
-    CGFloat w = MAX(2.0, MIN(3.8, sh.length * 0.18));
-    CGMutablePathRef path = CGPathCreateMutable();
-    CGPathMoveToPoint(path, NULL, -w, -sh.length * 0.5);
-    CGPathAddLineToPoint(path, NULL, w, -sh.length * 0.5);
-    CGPathAddLineToPoint(path, NULL, 0, sh.length * 0.5);
-    CGPathCloseSubpath(path);
-    CGContextSetRGBFillColor(ctx, 0.84, 0.95, 1.0, 0.82);
-    CGContextAddPath(ctx, path);
-    CGContextFillPath(ctx);
-    CGPathRelease(path);
-    CGContextRestoreGState(ctx);
-}
-
 - (void)drawGarland:(GarlandString *)g pattern:(GarlandPattern)pattern palette:(GarlandPalette)palette inContext:(CGContextRef)ctx {
     CGContextSaveGState(ctx);
 
@@ -1268,21 +1734,18 @@
     CGContextAddQuadCurveToPoint(ctx, ctrl.x, ctrl.y, g.endPoint.x, g.endPoint.y);
     CGContextStrokePath(ctx);
 
-    const CGFloat classicPal[5][3] = {
-        { 1.00, 0.30, 0.28 }, { 1.00, 0.82, 0.24 }, { 0.32, 0.84, 1.00 },
-        { 0.38, 0.94, 0.52 }, { 1.00, 0.52, 0.84 }
-    };
-    const CGFloat icePal[5][3] = {
-        { 0.35, 0.82, 1.00 }, { 0.78, 0.94, 1.00 }, { 0.45, 0.65, 1.00 },
-        { 0.92, 0.98, 1.00 }, { 0.30, 0.90, 0.95 }
-    };
-    const CGFloat candyPal[5][3] = {
-        { 1.00, 0.20, 0.24 }, { 1.00, 0.96, 0.96 }, { 1.00, 0.24, 0.30 },
-        { 1.00, 0.92, 0.92 }, { 0.95, 0.16, 0.22 }
-    };
+    int palIdx = 0;
+    if (palette == GarlandPaletteWarmGold || pattern == GarlandPatternWarmGlow) {
+        palIdx = 1;
+    } else if (palette == GarlandPaletteIceBlue) {
+        palIdx = 2;
+    } else if (palette == GarlandPaletteCandy) {
+        palIdx = 3;
+    }
 
     CGFloat t = _scene.time;
     NSInteger count = (NSInteger)g.bulbs.count;
+    CGFloat lastAlpha = -1.0;
 
     for (NSInteger i = 0; i < count; i++) {
         GarlandBulb *b = g.bulbs[(NSUInteger)i];
@@ -1301,44 +1764,21 @@
             brightness = 0.86 + 0.14 * sin(t * 1.4 + i * 0.5);
         }
 
-        CGFloat rCol, gCol, bCol;
-        if (palette == GarlandPaletteWarmGold || pattern == GarlandPatternWarmGlow) {
-            rCol = 1.00; gCol = 0.86; bCol = 0.50;
-        } else if (palette == GarlandPaletteIceBlue) {
-            const CGFloat *c = icePal[b.colorIndex % 5];
-            rCol = c[0]; gCol = c[1]; bCol = c[2];
-        } else if (palette == GarlandPaletteCandy) {
-            const CGFloat *c = candyPal[b.colorIndex % 5];
-            rCol = c[0]; gCol = c[1]; bCol = c[2];
-        } else {
-            const CGFloat *c = classicPal[b.colorIndex % 5];
-            rCol = c[0]; gCol = c[1]; bCol = c[2];
+        CGImageRef sprite = _bulbSprites[palIdx][b.colorIndex % 5];
+        if (!sprite) continue;
+
+        CGFloat alpha = 0.32 + 0.68 * brightness;
+        if (fabs(alpha - lastAlpha) > 0.05) {
+            CGContextSetAlpha(ctx, alpha);
+            lastAlpha = alpha;
         }
-
-        CGContextSaveGState(ctx);
-        CGContextTranslateCTM(ctx, anchor.x, anchor.y);
-        CGContextRotateCTM(ctx, b.swayAngle);
-
-        // Socket cap
-        CGContextSetRGBFillColor(ctx, 0.18, 0.22, 0.20, 0.92);
-        CGContextFillRect(ctx, CGRectMake(-2.0, -0.5, 4.0, 3.2));
-
-        // Soft glowing halo
-        CGFloat haloR = 10.5 + 3.5 * brightness;
-        CGContextSetRGBFillColor(ctx, rCol, gCol, bCol, 0.26 * brightness);
-        CGContextFillEllipseInRect(ctx, CGRectMake(-haloR, 7.5 - haloR, haloR * 2.0, haloR * 2.0));
-
-        // Glass bulb teardrop
-        CGContextSetRGBFillColor(ctx, rCol, gCol, bCol, 0.55 + 0.45 * brightness);
-        CGContextFillEllipseInRect(ctx, CGRectMake(-3.4, 2.5, 6.8, 9.5));
-
-        // Specular highlight
-        CGContextSetRGBFillColor(ctx, 1.0, 1.0, 1.0, 0.75 * brightness);
-        CGContextFillEllipseInRect(ctx, CGRectMake(-1.4, 4.2, 2.2, 3.4));
-
-        CGContextRestoreGState(ctx);
+        CGFloat swayDx = sin(b.swayAngle) * 2.6;
+        CGFloat scale = 0.92 + 0.16 * brightness;
+        CGFloat sz = 36.0 * scale;
+        CGContextDrawImage(ctx, CGRectMake(anchor.x + swayDx - sz * 0.5, anchor.y - sz * 0.25, sz, sz), sprite);
     }
 
+    CGContextSetAlpha(ctx, 1.0);
     CGContextRestoreGState(ctx);
 }
 

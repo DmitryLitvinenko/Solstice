@@ -24,7 +24,6 @@
         _accumulateOnBottom = [d objectForKey:@"snow_accumulateOnBottom"] ? [d boolForKey:@"snow_accumulateOnBottom"] : YES;
         _cursorInteraction = [d objectForKey:@"snow_cursorInteraction"] ? [d boolForKey:@"snow_cursorInteraction"] : YES;
         _showTree = [d objectForKey:@"snow_showTree"] ? [d boolForKey:@"snow_showTree"] : YES;
-        _showIcicles = [d objectForKey:@"snow_showIcicles"] ? [d boolForKey:@"snow_showIcicles"] : NO;
         _showCornerFrost = [d objectForKey:@"snow_showCornerFrost"] ? [d boolForKey:@"snow_showCornerFrost"] : YES;
 
         _garlandPreset = [d objectForKey:@"snow_garlandPreset"] ? (GarlandPreset)[d integerForKey:@"snow_garlandPreset"] : GarlandPresetTopBar;
@@ -57,7 +56,6 @@
         _showTree = NO;
         _showCat = NO;
         _garlandPreset = GarlandPresetOff;
-        _showIcicles = NO;
         _showCornerFrost = NO;
         _catLaserActive = NO;
     } else if (presetIndex == 1) {
@@ -74,7 +72,6 @@
         _garlandPreset = GarlandPresetTopBar;
         _garlandPattern = GarlandPatternWarmGlow;
         _garlandPalette = GarlandPaletteWarmGold;
-        _showIcicles = NO;
         _showCornerFrost = NO;
         _catLaserActive = NO;
     } else if (presetIndex == 2) {
@@ -91,7 +88,6 @@
         _garlandPreset = GarlandPresetTopAndWindows;
         _garlandPattern = GarlandPatternWarmGlow;
         _garlandPalette = GarlandPaletteWarmGold;
-        _showIcicles = NO;
         _showCornerFrost = YES;
     } else {
         // Blizzard — powerful raging winter storm, strong gusts & deep drifts!
@@ -105,7 +101,6 @@
         _garlandPreset = GarlandPresetTopBar;
         _garlandPattern = GarlandPatternTwinkle;
         _garlandPalette = GarlandPaletteIceBlue;
-        _showIcicles = YES;
         _showCornerFrost = YES;
     }
     [self save];
@@ -122,7 +117,6 @@
     [d setBool:self.accumulateOnBottom forKey:@"snow_accumulateOnBottom"];
     [d setBool:self.cursorInteraction forKey:@"snow_cursorInteraction"];
     [d setBool:self.showTree forKey:@"snow_showTree"];
-    [d setBool:self.showIcicles forKey:@"snow_showIcicles"];
     [d setBool:self.showCornerFrost forKey:@"snow_showCornerFrost"];
     [d setInteger:self.garlandPreset forKey:@"snow_garlandPreset"];
     [d setInteger:self.garlandPattern forKey:@"snow_garlandPattern"];

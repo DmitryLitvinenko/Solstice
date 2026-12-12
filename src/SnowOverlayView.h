@@ -29,4 +29,7 @@ typedef NS_ENUM(NSInteger, OverlayInteractionMode) {
                       physics:(SnowPhysics *)physics
                         scene:(WinterScene *)scene;
 
+- (void)renderFrameAtTime:(CFTimeInterval)now;
+- (void)invalidateStaticLayer;
+
 @end

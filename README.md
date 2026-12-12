@@ -1,19 +1,19 @@
-# ✨ Solstice for Mac (v1.0.0 — Winter Edition)
+# ✨ Solstice for Mac (v1.0.1 — Winter Edition)
 
-A lightweight, free, native macOS seasonal atmosphere overlay written in Objective-C (`Cocoa` + `CoreGraphics` + `AVFoundation`). Starting with **Winter Edition**: enjoy falling snow across all displays, organic wind-sculpted snowdrifts on open windows and the Dock, avalanche shake-off physics, interactive garlands, a realistic Christmas tree, a Dock-aware desktop cat, winter mini-games, and built-in procedural ambient soundscapes — all in a ~260 KB Universal binary with zero external dependencies.
+A lightweight, free, native macOS seasonal atmosphere overlay written in Objective-C (`Cocoa` + `Metal` + `CoreGraphics` + `AVFoundation`). Starting with **Winter Edition**: enjoy hardware-accelerated falling snow across all displays, opaque wind-sculpted snowdrifts on open windows and the Dock, realistic fractured avalanche shake-off physics, interactive garlands, a realistic Christmas tree, a Dock-aware desktop cat, winter mini-games, and built-in procedural ambient soundscapes — all in a ~290 KB Universal binary with zero external dependencies.
 
 ---
 
-## ✨ Features (v1.0.0 — Winter)
+## ✨ Features (v1.0.1 — Winter)
 
-- **❄️ Falling Snow Overlay** — smooth 60 FPS transparent click-through overlay across single & multi-monitor setups. Requires **no Screen Recording or Accessibility permissions**.
-- **🏔️ Organic Window & Dock Drifts** — snow settles on visible top edges of open windows (occlusion-aware), the macOS Dock, and the screen bottom using multi-octave noise profiles so drifts stay naturally varied instead of flattening.
-- **🌬️ Avalanche Shake & Brush Physics** — shake or briskly move any window to send snow tumbling off with realistic powder & chunk aerodynamics, or sweep your cursor through drifts to brush snow away.
-- **💡 Interactive String Lights** — choose from layout presets (`Top`, `Windows`, `Both`, `Frame`, `Off`), 4 animation styles (`Twinkle`, `Wave`, `Chase`, `Warm`), 4 color palettes (`Classic`, `Gold`, `Ice`, `Candy`), adjustable droop/sag, pendulum cursor sway, and custom **Hang Custom** garlands.
-- **🎄 Realistic Christmas Tree & Frost** — multi-layered pine tree with warm glow, ornaments, and twinkling lights; subtle corner frost that melts under your cursor; and **Blizzard** window icicles you can snap off with a click.
-- **🐱 Desktop Cat** — walks across the screen bottom, leaps onto the Dock and open windows, chases a **Laser Pointer**, runs for **Fish Treats**, and purrs/meows when petted or fed (when audio is on).
-- **🚜 Interactive Winter Play** — dispatch detailed **Snowplow Trucks** (pushing a growing rolling snowball that hides cleanly behind overlapping front windows), **Roll a Snowman** with your cursor, play **Snowball Fight** (gradually crumbling snowmen + live score), or unleash a **Snow Tornado**.
-- **🎵 Built-in Procedural Soundscapes (`AVAudioEngine`)** — zero MP3 files: real-time synthesized **🔥 Hearth** (crackling wood fireplace + soft winter wind), **🌌 Cosmic** (deep-space ambient pads + celestial chimes), and **🎵 Chimes** (gentle winter music box), with smooth volume control and 0% CPU when `Off`.
+- **⚡ Metal GPU Snow & ProMotion Sync** — instanced GPU particle rendering (`CAMetalLayer`) with smooth continuous rotation, `CADisplayLink` vsync pacing, split static/dynamic dirty-rect layers, and adaptive FPS on passive external monitors (~2.7× lower CPU & ~2× lower memory). Requires **no Screen Recording or Accessibility permissions**.
+- **❄️ Realistic Snow & Multi-Shape Avalanche Physics** — 3 ambient flake types (6-pointed rotating crystals, fluffy tufts, soft bokeh) plus 6 distinct irregular broken-snow slab/chunk shapes that peel off shaken windows, cascade onto lower windows & the screen bottom, and shatter into splinters on impact.
+- **🏔️ Opaque Window & Dock Drifts** — solid, non-translucent snow settles on visible top edges of open windows (occlusion-aware), the macOS Dock, and the screen bottom using multi-octave noise profiles so drifts stay naturally varied instead of flattening.
+- **💡 Interactive String Lights** — choose from layout presets (`Top`, `Windows`, `Both`, `Frame`, `Off`), 4 animation styles (`Twinkle`, `Wave`, `Chase`, `Warm`), 4 color palettes (`Classic`, `Gold`, `Ice`, `Candy`), pre-rendered glowing bulb sprites, adjustable droop/sag, pendulum cursor sway, and custom **Hang Custom** garlands.
+- **🎄 Realistic Christmas Tree & Frost** — multi-layered pine tree with warm glow, ornaments, and twinkling lights, plus subtle corner frost that melts under your cursor.
+- **🐱 Desktop Cat** — walks across the screen bottom, leaps onto the Dock and open windows, displays cute thought bubbles (`Meow~`, `Purr~ ❤️`, `❄️!`, `Zzz...`), chases a **Laser Pointer**, runs for **Fish Treats**, and purrs/meows when petted or fed (when audio is on).
+- **🚜 Interactive Winter Play** — dispatch detailed **Snowplow Trucks** (with depth-scaling `1.0x–2.0x` plow blades pushing a growing rolling snowball cleanly behind overlapping front windows), **Roll a Snowman** with your cursor, play **Snowball Fight** (gradually crumbling snowmen + live score), or unleash a **Snow Tornado**.
+- **🎵 Built-in Procedural Soundscapes (`AVAudioEngine`)** — zero MP3 files: real-time synthesized **🔥 Hearth** (crackling wood fireplace + soft winter wind), **🌌 Cosmic** (deep-space ambient pads + celestial chimes), and **🎵 Chimes** (gentle winter music box), with smooth volume control and 0% CPU when `Off` (or when the master switch is turned off).
 - **🧪 Hidden Experimental Labs** — tucked away in the menu footer (`🧪 Labs`) for extra chaotic toys (`🎲 Random Surprise`, `💥 Snow Explosion`, and experimental characters).
 
 ---
@@ -22,8 +22,8 @@ A lightweight, free, native macOS seasonal atmosphere overlay written in Objecti
 
 Click the **❄️** icon in the macOS menu bar:
 
-- **Main**: Theme presets (`Only Snow`, `Focus`, `Christmas`, `Blizzard`), Ambient Soundscape (`Off`, `🔥 Hearth`, `🌌 Cosmic`, `🎵 Chimes` + Volume), quick play & actions (`🚜 Plow Snow`, `⛄️ Snowman`, `🎯 Snowballs`, `🌪️ Tornado`, `🌬️ Shake All`, `↩️ Reset`), plus quick `🐱 Desktop Cat` and `🎄 Tree` toggles.
-- **Snow**: Intensity (up to `1000`), flake size, wind, max drift height (up to `140px`), window/bottom drifts, cursor brush, icicles, and corner frost.
+- **Main**: Master kill-switch, Theme presets (`Only Snow`, `Focus`, `Christmas`, `Blizzard`), Ambient Soundscape (`Off`, `🔥 Hearth`, `🌌 Cosmic`, `🎵 Chimes` + Volume), quick play & actions (`🚜 Plow Snow`, `⛄️ Snowman`, `🎯 Snowballs`, `🌪️ Tornado`, `🌬️ Shake All`, `↩️ Reset`), plus quick `🐱 Cat`, `🎄 Tree`, and `💡 Lights` toggles.
+- **Snow**: Intensity (up to `1000`), flake size, wind, max drift height (up to `140px`), window/bottom drifts, cursor brush, and corner frost.
 - **Lights**: Garland layout presets, animation styles, color palettes, droop/sag slider, Christmas tree toggle, and custom **Hang Custom** garlands.
 - **Cat**: Toggle cat, coat color (`Ginger`, `Tuxedo`, `Snow`, `Gray`), scarf color, behavior (`Auto`, `Follow`, `Bottom`, `Sleep`), **Laser Pointer**, and **Drop Treat**.
 - **Footer**: `Launch at Login`, `🧪 Labs`, and `Quit`.
@@ -36,7 +36,7 @@ Click the **❄️** icon in the macOS menu bar:
 
 Works natively on **Apple Silicon (M1 / M2 / M3 / M4)** and **Intel Macs** (Universal Binary).
 
-1. Download **`Solstice-macOS-universal.zip`** from the [v1.0.0 Release Page](https://github.com/DmitryLitvinenko/Solstice/releases/tag/v1.0.0).
+1. Download **`Solstice-macOS-universal.zip`** from the [v1.0.1 Release Page](https://github.com/DmitryLitvinenko/Solstice/releases/tag/v1.0.1).
 2. Double-click the `.zip` file to unpack **`Solstice.app`**.
 3. Drag **`Solstice.app`** into your **`/Applications`** folder.
 4. Launch **`Solstice.app`** — a **❄️** icon will appear in your top menu bar.

@@ -44,12 +44,6 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 }
 @end
 
-@implementation WindowIcicles
-@end
-
-@implementation FallingShard
-@end
-
 @implementation CatTreat
 @end
 
@@ -87,6 +81,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         _cat.stateTimer = 4.0;
         _cat.hopCooldown = 4.5;
         _cat.blinkTimer = 2.5;
+        _cat.ambientMoodTimer = 6.5;
 
         _plows = [NSMutableArray array];
         _snowmen = [NSMutableArray array];
@@ -107,8 +102,6 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         _squidward.grumbleCooldown = 5.0;
         _tornado = [[SnowTornado alloc] init];
         _explosionProgress = 0.0;
-        _windowIcicles = [NSMutableDictionary dictionary];
-        _fallingShards = [NSMutableArray array];
         _menuBarHeight = 25.0;
         [self buildMenuBarGarland];
         [self buildFrameGarlands];
@@ -205,33 +198,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 }
 
 - (void)handlePassiveClickAt:(CGPoint)pt physics:(SnowPhysics *)physics settings:(SnowSettings *)settings {
-    // 1. Click near any window icicles to snap them off into falling ice shards!
-    if (settings.showIcicles) {
-        for (WindowIcicles *ic in _windowIcicles.allValues) {
-            if (pt.y >= ic.bottomY - 14.0 && pt.y <= ic.bottomY + 38.0 &&
-                pt.x >= ic.originX - 24.0 && pt.x <= ic.originX + ic.width + 24.0) {
-                for (NSUInteger j = 0; j < ic.lengths.count; j++) {
-                    CGFloat len = ic.lengths[j].doubleValue;
-                    if (len < 3.0) continue;
-                    CGFloat ix = ic.originX + ic.offsets[j].doubleValue;
-                    if (fabs(ix - pt.x) < 48.0) {
-                        FallingShard *sh = [[FallingShard alloc] init];
-                        sh.x = ix;
-                        sh.y = ic.bottomY + len * 0.5;
-                        sh.vx = (ix - pt.x) * 1.4 + wsRandRange(-25.0, 25.0);
-                        sh.vy = wsRandRange(15.0, 65.0);
-                        sh.length = len;
-                        sh.angle = 0.0;
-                        sh.spin = wsRandRange(-7.0, 7.0);
-                        [_fallingShards addObject:sh];
-                        ic.lengths[j] = @(0.0);
-                    }
-                }
-            }
-        }
-    }
-
-    // 2. Click on the desktop cat -> meow + purr + hop!
+    // Click on the desktop cat -> meow + purr + hop!
     if (!_isPrimaryScreen || !settings.showCat) return;
     CGFloat dx = pt.x - _cat.x;
     CGFloat dy = pt.y - (_cat.y - 18.0);
@@ -239,7 +206,8 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         [[WinterAudioEngine shared] playCatMeow];
         [[WinterAudioEngine shared] playCatPurr];
         _catPurrCooldown = 3.0;
-        [self addPopup:@"❤️ Purr~" at:CGPointMake(_cat.x, _cat.y - 40.0)];
+        _cat.bubbleText = @"Meow~ ❤️";
+        _cat.bubbleTimer = 2.4;
         if (_cat.state != CatStateJumpingToLedge) {
             _cat.state = CatStatePouncing;
             _cat.vy = -135.0;
@@ -427,8 +395,6 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     [_plows removeAllObjects];
     [_patricks removeAllObjects];
     [_treats removeAllObjects];
-    [_windowIcicles removeAllObjects];
-    [_fallingShards removeAllObjects];
     [self resetSnowballGame];
     _tornado.active = NO;
     _explosionProgress = 0.0;
@@ -520,6 +486,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         p.x = drift.originX + p.offsetX;
         p.baseY = drift.baseY;
         p.speed = 130.0;
+        p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([drift maxCurrentHeight] - 12.0) / 80.0));
         [_plows addObject:p];
         launched++;
     }
@@ -537,6 +504,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
             p.x = drift.originX + p.offsetX;
             p.baseY = drift.baseY;
             p.speed = 135.0;
+            p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([drift maxCurrentHeight] - 12.0) / 80.0));
             [_plows addObject:p];
             launched++;
         }
@@ -552,6 +520,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         p.x = -32.0;
         p.baseY = _bounds.height;
         p.speed = 155.0;
+        p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([physics.bottomDrift maxCurrentHeight] - 12.0) / 80.0));
         [_plows addObject:p];
     }
 }
@@ -900,8 +869,15 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         }
 
         if (!p.finished && targetDrift) {
-            CGFloat bladeX = p.x + p.dir * 30.0;
-            CGFloat cleared = [physics plowDrift:targetDrift atX:bladeX width:24.0 direction:p.dir windowID:p.windowID];
+            CGFloat aheadX = p.x + p.dir * (34.0 + (p.bladeScale - 1.0) * 8.0);
+            CGFloat snowDepth = MAX([targetDrift heightAtScreenX:aheadX], [targetDrift maxCurrentHeight] * 0.78);
+            CGFloat targetScale = 1.0 + MIN(1.0, MAX(0.0, (snowDepth - 12.0) / 80.0));
+            if (p.bladeScale < 1.0) p.bladeScale = 1.0;
+            p.bladeScale += (targetScale - p.bladeScale) * MIN(1.0, clampedDt * 4.5);
+            p.bladeScale = MAX(1.0, MIN(2.0, p.bladeScale));
+
+            CGFloat bladeX = p.x + p.dir * (30.0 + (p.bladeScale - 1.0) * 7.5);
+            CGFloat cleared = [physics plowDrift:targetDrift atX:bladeX width:24.0 * p.bladeScale direction:p.dir windowID:p.windowID];
             // Accumulate pushed snow into a steadily growing rolling snowball in front of the blade!
             if (cleared > 0.05) {
                 p.bladeSnowLoad = MIN(26.0, p.bladeSnowLoad + cleared * 0.16);
@@ -1060,10 +1036,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         [self stepGarland:g dt:clampedDt mouseLocal:mouseLocal hasMouse:hasMouse];
     }
 
-    // 8. Update window icicles & falling ice shards
-    [self stepIciclesWithDt:clampedDt tracked:tracked trackedMap:trackedMap settings:settings];
-
-    // 9. Update corner frost warm-cursor melt
+    // 8. Update corner frost warm-cursor melt
     if (settings.showCornerFrost) {
         CGFloat corners[4][2] = {
             { 0.0, 0.0 },
@@ -1190,104 +1163,6 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         CGFloat acc = -30.0 * b.swayAngle - 4.0 * b.swayVel;
         b.swayVel += acc * dt;
         b.swayAngle += b.swayVel * dt;
-    }
-}
-
-- (void)stepIciclesWithDt:(CGFloat)dt
-                  tracked:(NSArray<TrackedWindow *> *)tracked
-               trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap
-                 settings:(SnowSettings *)settings {
-    if (!settings.showIcicles) {
-        [_windowIcicles removeAllObjects];
-    } else {
-        // Remove icicles for disappeared windows (drop them as shards!)
-        NSArray<NSNumber *> *keys = [_windowIcicles allKeys];
-        for (NSNumber *k in keys) {
-            if (!trackedMap[k]) {
-                WindowIcicles *ic = _windowIcicles[k];
-                [self dropIcicles:ic velocity:CGVectorMake(0, 0)];
-                [_windowIcicles removeObjectForKey:k];
-            }
-        }
-
-        for (TrackedWindow *tw in tracked) {
-            if (tw.isDock) continue;
-            NSNumber *k = @(tw.windowID);
-            WindowIcicles *ic = _windowIcicles[k];
-            CGFloat bottomY = CGRectGetMaxY(tw.rect);
-            if (bottomY >= _bounds.height - 10.0) {
-                [_windowIcicles removeObjectForKey:k];
-                continue;
-            }
-            if (!ic) {
-                ic = [[WindowIcicles alloc] init];
-                ic.windowID = tw.windowID;
-                ic.originX = tw.rect.origin.x;
-                ic.bottomY = bottomY;
-                ic.width = tw.rect.size.width;
-                ic.offsets = [NSMutableArray array];
-                ic.lengths = [NSMutableArray array];
-                ic.maxLengths = [NSMutableArray array];
-                NSInteger count = MAX(5, MIN(22, (NSInteger)(tw.rect.size.width / 48.0)));
-                for (NSInteger j = 0; j < count; j++) {
-                    CGFloat frac = ((CGFloat)j + wsRandRange(0.25, 0.75)) / (CGFloat)count;
-                    [ic.offsets addObject:@(16.0 + frac * (tw.rect.size.width - 32.0))];
-                    [ic.lengths addObject:@(0.0)];
-                    [ic.maxLengths addObject:@(wsRandRange(10.0, 26.0))];
-                }
-                _windowIcicles[k] = ic;
-            } else {
-                ic.originX = tw.rect.origin.x;
-                ic.bottomY = bottomY;
-                ic.width = tw.rect.size.width;
-            }
-
-            // Grow slowly when snow is active
-            if (settings.isEnabled) {
-                for (NSUInteger j = 0; j < ic.lengths.count; j++) {
-                    CGFloat len = ic.lengths[j].doubleValue;
-                    CGFloat maxL = ic.maxLengths[j].doubleValue;
-                    if (len < maxL) {
-                        ic.lengths[j] = @(MIN(maxL, len + dt * 0.45));
-                    }
-                }
-            }
-
-            // Snap off when shaken!
-            if (tw.shakeImpulse > 0.28) {
-                [self dropIcicles:ic velocity:tw.velocity];
-            }
-        }
-    }
-
-    // Step falling shards
-    for (NSInteger i = (NSInteger)_fallingShards.count - 1; i >= 0; i--) {
-        FallingShard *sh = _fallingShards[(NSUInteger)i];
-        sh.vy += 580.0 * dt;
-        sh.x += sh.vx * dt;
-        sh.y += sh.vy * dt;
-        sh.angle += sh.spin * dt;
-        if (sh.y > _bounds.height + 30.0) {
-            [_fallingShards removeObjectAtIndex:(NSUInteger)i];
-        }
-    }
-}
-
-- (void)dropIcicles:(WindowIcicles *)ic velocity:(CGVector)vel {
-    for (NSUInteger j = 0; j < ic.lengths.count; j++) {
-        CGFloat len = ic.lengths[j].doubleValue;
-        if (len > 4.0) {
-            FallingShard *sh = [[FallingShard alloc] init];
-            sh.x = ic.originX + ic.offsets[j].doubleValue;
-            sh.y = ic.bottomY + len * 0.5;
-            sh.vx = vel.dx * 0.2 + wsRandRange(-45.0, 45.0);
-            sh.vy = vel.dy * 0.1 + wsRandRange(10.0, 60.0);
-            sh.length = len;
-            sh.angle = 0.0;
-            sh.spin = wsRandRange(-6.0, 6.0);
-            [_fallingShards addObject:sh];
-        }
-        ic.lengths[j] = @(0.0);
     }
 }
 
@@ -1431,10 +1306,12 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     CGFloat snowH = currentDrift ? [currentDrift heightAtScreenX:c.x] : 0.0;
     CGFloat surfaceY = groundY - MIN(16.0, snowH * 0.45);
 
-    // Sleep mode: curl up and snooze
+    // Sleep mode: curl up and snooze with Zzz bubble
     if (settings.catBehavior == CatBehaviorSleep && c.state != CatStatePouncing) {
         c.state = CatStateSitting;
         c.y = surfaceY;
+        c.bubbleText = @"Zzz...";
+        c.bubbleTimer = 0.5;
         return;
     }
 
@@ -1470,7 +1347,8 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         if (fabs(dx) < 18.0 && nearestTreat.landed) {
             [_treats removeObject:nearestTreat];
             [[WinterAudioEngine shared] playCatPurr];
-            [self addPopup:@"❤️ Purr!" at:CGPointMake(c.x, c.y - 34.0)];
+            c.bubbleText = @"Purr~ 🐟";
+            c.bubbleTimer = 2.6;
             c.state = CatStatePouncing;
             c.vy = -140.0;
             c.stateTimer = 0.6;
@@ -1535,6 +1413,36 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         return;
     }
 
+    // Update cat speech bubble & autonomous meow/purr/playful snowflake pounce!
+    if (c.bubbleTimer > 0.0) {
+        c.bubbleTimer = MAX(0.0, c.bubbleTimer - dt);
+        if (c.bubbleTimer == 0.0) c.bubbleText = nil;
+    }
+    c.ambientMoodTimer -= dt;
+    if (c.ambientMoodTimer <= 0.0 && c.state != CatStatePouncing && c.state != CatStateJumpingToLedge) {
+        c.ambientMoodTimer = wsRandRange(9.0, 17.0);
+        uint32_t mood = arc4random_uniform(3);
+        if (mood == 0) {
+            // Cute autonomous Meow~ cloud bubble + soft meow sound (if audio is on)
+            c.bubbleText = @"Meow~";
+            c.bubbleTimer = 2.3;
+            [[WinterAudioEngine shared] playCatMeow];
+        } else if (mood == 1) {
+            // Cozy Purr~ cloud bubble + purr sound (if audio is on)
+            c.bubbleText = @"Purr~ ❤️";
+            c.bubbleTimer = 2.6;
+            [[WinterAudioEngine shared] playCatPurr];
+        } else {
+            // Playful hop batting at falling snowflakes!
+            c.state = CatStatePouncing;
+            c.vy = -165.0;
+            c.stateTimer = 0.65;
+            c.bubbleText = @"❄️!";
+            c.bubbleTimer = 1.8;
+            [self burstSnowAt:CGPointMake(c.x + c.dir * 8.0, c.y - 6.0) count:7 physics:physics windowID:c.windowID];
+        }
+    }
+
     // Normal cursor awareness + gentle cursor petting triggers purring!
     _catPurrCooldown = MAX(0.0, _catPurrCooldown - dt);
     c.lookingAtCursor = NO;
@@ -1549,7 +1457,8 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
                 _catPetTimer = 0.0;
                 _catPurrCooldown = 3.8;
                 [[WinterAudioEngine shared] playCatPurr];
-                [self addPopup:@"❤️ Purr~" at:CGPointMake(c.x, c.y - 38.0)];
+                c.bubbleText = @"Purr~ ❤️";
+                c.bubbleTimer = 2.5;
             }
         } else {
             _catPetTimer = MAX(0.0, _catPetTimer - dt * 2.0);
