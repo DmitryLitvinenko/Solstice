@@ -15,6 +15,8 @@
     NSTextField *_volumeValue;
     NSButton *_mainCatCheck;
     NSButton *_mainTreeCheck;
+    NSButton *_mainLightsCheck;
+    GarlandPreset _lastActiveGarlandPreset;
 
     // Snow tab
     NSSlider *_intensitySlider;
@@ -239,9 +241,16 @@ static const CGFloat kContentWidth = 296.0;
     resetBtn.bezelStyle = NSBezelStyleRounded;
     [s addArrangedSubview:[self makePairRow:shakeBtn right:resetBtn]];
 
-    _mainCatCheck = [NSButton checkboxWithTitle:@"🐱 Desktop Cat" target:self action:@selector(mainQuickToggled:)];
+    _lastActiveGarlandPreset = GarlandPresetTopBar;
+    _mainCatCheck = [NSButton checkboxWithTitle:@"🐱 Cat" target:self action:@selector(mainQuickToggled:)];
     _mainTreeCheck = [NSButton checkboxWithTitle:@"🎄 Tree" target:self action:@selector(mainQuickToggled:)];
-    [s addArrangedSubview:[self makePairRow:_mainCatCheck right:_mainTreeCheck]];
+    _mainLightsCheck = [NSButton checkboxWithTitle:@"💡 Lights" target:self action:@selector(mainQuickToggled:)];
+    NSStackView *quickRow = [NSStackView stackViewWithViews:@[_mainCatCheck, _mainTreeCheck, _mainLightsCheck]];
+    quickRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    quickRow.distribution = NSStackViewDistributionFillEqually;
+    quickRow.spacing = 6;
+    [quickRow.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+    [s addArrangedSubview:quickRow];
 
     return s;
 }
@@ -516,6 +525,10 @@ static const CGFloat kContentWidth = 296.0;
     _frostCheck.state = s.showCornerFrost ? NSControlStateValueOn : NSControlStateValueOff;
 
     _garlandPresetControl.selectedSegment = (NSInteger)s.garlandPreset;
+    if (s.garlandPreset != GarlandPresetOff) {
+        _lastActiveGarlandPreset = s.garlandPreset;
+    }
+    _mainLightsCheck.state = (s.garlandPreset != GarlandPresetOff) ? NSControlStateValueOn : NSControlStateValueOff;
     _garlandPatternControl.selectedSegment = (NSInteger)s.garlandPattern;
     _garlandPaletteControl.selectedSegment = (NSInteger)s.garlandPalette;
     _sagSlider.doubleValue = s.garlandSag;
@@ -569,6 +582,16 @@ static const CGFloat kContentWidth = 296.0;
     SnowSettings *s = [SnowSettings shared];
     s.showCat = (_mainCatCheck.state == NSControlStateValueOn);
     s.showTree = (_mainTreeCheck.state == NSControlStateValueOn);
+    if (sender == _mainLightsCheck) {
+        if (_mainLightsCheck.state == NSControlStateValueOn) {
+            s.garlandPreset = (_lastActiveGarlandPreset != GarlandPresetOff) ? _lastActiveGarlandPreset : GarlandPresetTopBar;
+        } else {
+            if (s.garlandPreset != GarlandPresetOff) {
+                _lastActiveGarlandPreset = s.garlandPreset;
+            }
+            s.garlandPreset = GarlandPresetOff;
+        }
+    }
     [s save];
     [self syncFromSettings];
 }
@@ -605,10 +628,15 @@ static const CGFloat kContentWidth = 296.0;
     s.cursorInteraction = (_cursorCheck.state == NSControlStateValueOn);
     s.showCornerFrost = (_frostCheck.state == NSControlStateValueOn);
     s.garlandPreset = (GarlandPreset)_garlandPresetControl.selectedSegment;
+    if (s.garlandPreset != GarlandPresetOff) {
+        _lastActiveGarlandPreset = s.garlandPreset;
+    }
+    _mainLightsCheck.state = (s.garlandPreset != GarlandPresetOff) ? NSControlStateValueOn : NSControlStateValueOff;
     s.garlandPattern = (GarlandPattern)_garlandPatternControl.selectedSegment;
     s.garlandPalette = (GarlandPalette)_garlandPaletteControl.selectedSegment;
     s.garlandSag = _sagSlider.doubleValue;
     s.showTree = (_treeCheck.state == NSControlStateValueOn);
+    _mainTreeCheck.state = s.showTree ? NSControlStateValueOn : NSControlStateValueOff;
     [s save];
     [[WinterAudioEngine shared] applySettings:s];
     [self updateValueLabels];
