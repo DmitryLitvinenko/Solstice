@@ -66,6 +66,10 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 @implementation WinterScene {
     CGFloat _catPetTimer;
     CGFloat _catPurrCooldown;
+    BOOL _catGrabPending;
+    CGPoint _catGrabStart;
+    CGPoint _catLastMouseForPet;
+    BOOL _hasCatLastMouse;
     __weak GarlandString *_grabbedGarland;
     CGFloat _grabbedU;
     BOOL _grabIsPassive;
@@ -99,6 +103,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         _cat.stateTimer = 4.0;
         _cat.hopCooldown = 4.5;
         _cat.blinkTimer = 2.5;
+        _cat.earTwitchTimer = 3.5;
         _cat.ambientMoodTimer = 6.5;
 
         _plows = [NSMutableArray array];
@@ -215,18 +220,97 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     [_treats addObject:t];
 }
 
+- (BOOL)isHoldingOrGrabbingCat {
+    return _catGrabPending || (_cat.state == CatStateCarried);
+}
+
+- (BOOL)tryBeginCatGrabAt:(CGPoint)pt settings:(SnowSettings *)settings {
+    if (!_isPrimaryScreen || !settings.showCat) return NO;
+    CGFloat dx = pt.x - _cat.x;
+    CGFloat dy = pt.y - (_cat.y - 25.0);
+    if (hypot(dx, dy) < 46.0) {
+        _catGrabPending = YES;
+        _catGrabStart = pt;
+        return YES;
+    }
+    return NO;
+}
+
+- (void)updateCatCarryTo:(CGPoint)pt {
+    if (!_catGrabPending && _cat.state != CatStateCarried) return;
+    if (_catGrabPending) {
+        if (hypot(pt.x - _catGrabStart.x, pt.y - _catGrabStart.y) < 8.0) {
+            return;
+        }
+        _catGrabPending = NO;
+        _cat.state = CatStateCarried;
+        _cat.windowID = 0;
+        _cat.vy = 0.0;
+        _cat.bubbleText = @"Mrrp?!";
+        _cat.bubbleTimer = 1.6;
+        [[WinterAudioEngine shared] playCatMeow];
+    }
+    if (_cat.state == CatStateCarried) {
+        CGFloat dx = pt.x - _cat.x;
+        if (fabs(dx) > 3.0) _cat.dir = (dx >= 0.0) ? 1.0 : -1.0;
+        _cat.x = MAX(36.0, MIN(_bounds.width - 36.0, pt.x));
+        _cat.y = MAX(56.0, MIN(_bounds.height - 6.0, pt.y + 34.0));
+    }
+}
+
+- (void)endCatCarryWithPhysics:(SnowPhysics *)physics settings:(SnowSettings *)settings {
+    if (_catGrabPending) {
+        // Quick click on the cat (not a drag) -> happy meow + purr + hop + heart!
+        _catGrabPending = NO;
+        [self handlePassiveClickAt:_catGrabStart physics:physics settings:settings];
+        return;
+    }
+    if (_cat.state != CatStateCarried) return;
+
+    // Drop the cat cleanly onto the nearest visible window/Dock ledge beneath the cursor, or screen bottom!
+    NSInteger bestWinID = 0;
+    CGFloat bestY = _bounds.height;
+    CGFloat bestOffsetX = _cat.x;
+    CGFloat catFootY = _cat.y;
+
+    for (NSNumber *idNum in physics.orderedWindowIDs) {
+        SnowDrift *d = physics.windowDrifts[idNum];
+        if (!d || d.width < 60.0) continue;
+        if (_cat.x < d.originX + 18.0 || _cat.x > d.originX + d.width - 18.0) continue;
+        if (![d isVisibleAtScreenX:_cat.x]) continue;
+        if (d.baseY >= catFootY - 22.0 && d.baseY < bestY) {
+            bestY = d.baseY;
+            bestWinID = idNum.integerValue;
+            bestOffsetX = _cat.x - d.originX;
+        }
+    }
+
+    _cat.windowID = bestWinID;
+    _cat.offsetX = bestOffsetX;
+    _cat.y = bestY;
+    _cat.vy = 0.0;
+    _cat.state = CatStateSitting;
+    _cat.stateTimer = wsRandRange(2.0, 4.0);
+    _cat.happyTimer = 1.6;
+    _cat.bubbleText = @"🐾!";
+    _cat.bubbleTimer = 1.4;
+    [self burstSnowAt:CGPointMake(_cat.x, _cat.y - 2.0) count:8 physics:physics windowID:bestWinID];
+}
+
 - (void)handlePassiveClickAt:(CGPoint)pt physics:(SnowPhysics *)physics settings:(SnowSettings *)settings {
-    // Click on the desktop cat -> meow + purr + hop!
+    // Click on the desktop cat -> meow + purr + happy eyes + hop + floating heart!
     if (!_isPrimaryScreen || !settings.showCat) return;
     CGFloat dx = pt.x - _cat.x;
-    CGFloat dy = pt.y - (_cat.y - 18.0);
-    if (hypot(dx, dy) < 34.0) {
+    CGFloat dy = pt.y - (_cat.y - 25.0);
+    if (hypot(dx, dy) < 46.0) {
         [[WinterAudioEngine shared] playCatMeow];
         [[WinterAudioEngine shared] playCatPurr];
         _catPurrCooldown = 3.0;
+        _cat.happyTimer = 2.8;
         _cat.bubbleText = @"Meow~ ❤️";
         _cat.bubbleTimer = 2.4;
-        if (_cat.state != CatStateJumpingToLedge) {
+        [self addPopup:@"❤️" at:CGPointMake(_cat.x + wsRandRange(-12, 12), _cat.y - 60.0)];
+        if (_cat.state != CatStateJumpingToLedge && _cat.state != CatStateCarried) {
             _cat.state = CatStatePouncing;
             _cat.vy = -135.0;
             _cat.stateTimer = 0.6;
@@ -1421,11 +1505,56 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
              hasMouse:(BOOL)hasMouse
              settings:(SnowSettings *)settings {
     SnowCat *c = _cat;
-    c.tailPhase += dt * (c.state == CatStateSitting ? 2.6 : 4.8);
+    CGFloat tailRate = (c.state == CatStateSleeping) ? 1.1 : ((c.state == CatStateSitting || c.state == CatStateGrooming) ? 2.4 : 4.8);
+    c.tailPhase += dt * tailRate;
+    c.animPhase += dt * 4.5;
+    c.scarfWavePhase += dt * (c.state == CatStateWalking ? 7.0 : (2.6 + fabs((CGFloat)settings.wind) * 6.0));
     c.hopCooldown = MAX(0.0, c.hopCooldown - dt);
+    c.happyTimer = MAX(0.0, c.happyTimer - dt);
+    c.garlandBatCooldown = MAX(0.0, c.garlandBatCooldown - dt);
+    c.heartSpawnCooldown = MAX(0.0, c.heartSpawnCooldown - dt);
 
-    // Blinking (always eyes closed when sleeping!)
-    if (settings.catBehavior == CatBehaviorSleep) {
+    // Speech bubble countdown
+    if (c.bubbleTimer > 0.0) {
+        c.bubbleTimer = MAX(0.0, c.bubbleTimer - dt);
+        if (c.bubbleTimer == 0.0) c.bubbleText = nil;
+    }
+
+    // Subtle random ear twitch!
+    c.earTwitchTimer -= dt;
+    if (c.earTwitchTimer <= 0.0) {
+        c.earTwitch = 1.0;
+        c.earTwitchTimer = wsRandRange(3.2, 8.5);
+    } else if (c.earTwitch > 0.0) {
+        c.earTwitch = MAX(0.0, c.earTwitch - dt * 6.5);
+    }
+
+    // Smooth live eye pupil tracking toward cursor!
+    CGFloat targetLookX = 0.0, targetLookY = 0.0;
+    if (hasMouse && c.state != CatStateSleeping) {
+        CGFloat headWorldX = c.x + c.dir * 11.0;
+        CGFloat headWorldY = c.y - 36.0;
+        CGFloat dx = (mouseLocal.x - headWorldX) * c.dir; // account for flipped CTM
+        CGFloat dy = mouseLocal.y - headWorldY;
+        CGFloat dist = hypot(dx, dy);
+        if (dist > 4.0 && dist < 380.0) {
+            targetLookX = MAX(-1.5, MIN(1.5, (dx / dist) * 1.4));
+            targetLookY = MAX(-1.2, MIN(1.2, (dy / dist) * 1.1));
+        }
+    }
+    c.eyeLookX += (targetLookX - c.eyeLookX) * MIN(1.0, dt * 10.0);
+    c.eyeLookY += (targetLookY - c.eyeLookY) * MIN(1.0, dt * 10.0);
+
+    // Snow settling softly on the cat's head when snowing!
+    if (settings.showSnow && settings.intensity > 40.0 && c.state != CatStateCarried && c.state != CatStateShaking) {
+        CGFloat rate = 0.018 + (CGFloat)(settings.intensity / 1000.0) * 0.045;
+        c.snowOnHead = MIN(1.0, c.snowOnHead + rate * dt);
+    } else if (!settings.showSnow) {
+        c.snowOnHead = MAX(0.0, c.snowOnHead - dt * 0.6);
+    }
+
+    // Blinking (eyes closed when sleeping or happy-squinting!)
+    if (settings.catBehavior == CatBehaviorSleep || c.state == CatStateSleeping) {
         c.isBlinking = YES;
     } else {
         c.blinkTimer -= dt;
@@ -1438,6 +1567,12 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
                 c.blinkTimer = 0.14;
             }
         }
+    }
+
+    // Carried by user's cursor -> just dangle & swing paws until released!
+    if (c.state == CatStateCarried) {
+        c.snowOnHead = MAX(0.0, c.snowOnHead - dt * 1.2);
+        return;
     }
 
     // Parabolic jump between ledges / windows / bottom
@@ -1525,12 +1660,10 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     CGFloat snowH = currentDrift ? [currentDrift heightAtScreenX:c.x] : 0.0;
     CGFloat surfaceY = groundY - MIN(16.0, snowH * 0.45);
 
-    // Sleep mode: curl up and snooze with Zzz bubble
+    // Sleep mode: curl up into a cozy breathing ball!
     if (settings.catBehavior == CatBehaviorSleep && c.state != CatStatePouncing) {
-        c.state = CatStateSitting;
+        c.state = CatStateSleeping;
         c.y = surfaceY;
-        c.bubbleText = @"Zzz...";
-        c.bubbleTimer = 0.5;
         return;
     }
 
@@ -1632,27 +1765,36 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         return;
     }
 
-    // Update cat speech bubble & autonomous meow/purr/playful snowflake pounce!
-    if (c.bubbleTimer > 0.0) {
-        c.bubbleTimer = MAX(0.0, c.bubbleTimer - dt);
-        if (c.bubbleTimer == 0.0) c.bubbleText = nil;
+    // Shake off accumulated snow from head!
+    if (c.snowOnHead >= 0.88 &&
+        (c.state == CatStateSitting || c.state == CatStateWalking || c.state == CatStateGrooming)) {
+        c.state = CatStateShaking;
+        c.stateTimer = 0.72;
+        c.bubbleText = @"Brrr~ ❄️";
+        c.bubbleTimer = 1.6;
+        [self burstSnowAt:CGPointMake(c.x + c.dir * 6.0, c.y - 32.0) count:12 physics:physics windowID:c.windowID];
+        c.snowOnHead = 0.0;
     }
+
+    // Autonomous meow/purr/playful snowflake pounce or batting at low-hanging garland bulbs!
     c.ambientMoodTimer -= dt;
-    if (c.ambientMoodTimer <= 0.0 && c.state != CatStatePouncing && c.state != CatStateJumpingToLedge) {
+    if (c.ambientMoodTimer <= 0.0 &&
+        (c.state == CatStateSitting || c.state == CatStateWalking)) {
         c.ambientMoodTimer = wsRandRange(9.0, 17.0);
-        uint32_t mood = arc4random_uniform(3);
+        uint32_t mood = arc4random_uniform(4);
         if (mood == 0) {
-            // Cute autonomous Meow~ cloud bubble + soft meow sound (if audio is on)
             c.bubbleText = @"Meow~";
             c.bubbleTimer = 2.3;
             [[WinterAudioEngine shared] playCatMeow];
         } else if (mood == 1) {
-            // Cozy Purr~ cloud bubble + purr sound (if audio is on)
+            c.happyTimer = 2.4;
             c.bubbleText = @"Purr~ ❤️";
             c.bubbleTimer = 2.6;
             [[WinterAudioEngine shared] playCatPurr];
+        } else if (mood == 2) {
+            c.state = CatStateGrooming;
+            c.stateTimer = wsRandRange(2.4, 3.8);
         } else {
-            // Playful hop batting at falling snowflakes!
             c.state = CatStatePouncing;
             c.vy = -165.0;
             c.stateTimer = 0.65;
@@ -1662,19 +1804,69 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         }
     }
 
-    // Normal cursor awareness + gentle cursor petting triggers purring!
+    // Playful garland batting! If any garland bulb hangs low right above the cat, leap and swat it!
+    if (c.garlandBatCooldown <= 0.0 && (c.state == CatStateWalking || c.state == CatStateSitting)) {
+        NSMutableArray<GarlandString *> *garlands = [NSMutableArray array];
+        BOOL showTop = (settings.garlandPreset == GarlandPresetTopBar ||
+                        settings.garlandPreset == GarlandPresetTopAndWindows ||
+                        settings.garlandPreset == GarlandPresetFrame);
+        if (showTop && _menuBarGarland) [garlands addObject:_menuBarGarland];
+        [garlands addObjectsFromArray:_customGarlands];
+        [garlands addObjectsFromArray:_windowGarlands.allValues];
+
+        for (GarlandString *g in garlands) {
+            BOOL swatted = NO;
+            for (GarlandBulb *b in g.bulbs) {
+                CGPoint bp = [g pointAtU:b.u];
+                CGFloat dx = bp.x - c.x;
+                CGFloat dy = c.y - bp.y; // positive when bulb is above cat
+                if (fabs(dx) < 34.0 && dy > 22.0 && dy < 108.0) {
+                    c.dir = (dx >= 0.0) ? 1.0 : -1.0;
+                    c.state = CatStatePouncing;
+                    c.vy = -MIN(215.0, 125.0 + dy * 0.9);
+                    c.stateTimer = 0.7;
+                    c.garlandBatCooldown = wsRandRange(5.5, 11.0);
+                    c.bubbleText = @"✨!";
+                    c.bubbleTimer = 1.5;
+                    b.swayVel = MAX(-10.0, MIN(10.0, b.swayVel + c.dir * 9.0));
+                    g.springVel -= 48.0;
+                    _hasActiveGarlandMotion = YES;
+                    swatted = YES;
+                    break;
+                }
+            }
+            if (swatted) break;
+        }
+    }
+
+    // Normal cursor awareness + smooth cursor petting (without clicking!) -> happy ^_^ eyes, hearts & purring!
     _catPurrCooldown = MAX(0.0, _catPurrCooldown - dt);
     c.lookingAtCursor = NO;
     CGFloat cursorDist = 9999.0;
     if (hasMouse) {
         CGFloat dx = mouseLocal.x - c.x;
-        CGFloat dy = mouseLocal.y - (c.y - 20.0);
+        CGFloat dy = mouseLocal.y - (c.y - 26.0);
         cursorDist = hypot(dx, dy);
-        if (cursorDist < 30.0) {
-            _catPetTimer += dt;
-            if (_catPetTimer >= 0.25 && _catPurrCooldown <= 0.0) {
+        CGFloat cursorMoveSpeed = _hasCatLastMouse ? (hypot(mouseLocal.x - _catLastMouseForPet.x, mouseLocal.y - _catLastMouseForPet.y) / MAX(0.005, dt)) : 0.0;
+        _catLastMouseForPet = mouseLocal;
+        _hasCatLastMouse = YES;
+
+        if (cursorDist < 46.0) {
+            if (cursorMoveSpeed > 22.0 && cursorMoveSpeed < 650.0) {
+                // Active gentle stroking!
+                _catPetTimer += dt * 1.8;
+                c.happyTimer = MAX(c.happyTimer, 1.4);
+                if (c.heartSpawnCooldown <= 0.0) {
+                    [self addPopup:@"❤️" at:CGPointMake(c.x + wsRandRange(-16, 16), c.y - 58.0)];
+                    c.heartSpawnCooldown = 0.65;
+                }
+            } else {
+                _catPetTimer += dt * 0.6;
+            }
+            if (_catPetTimer >= 0.35 && _catPurrCooldown <= 0.0) {
                 _catPetTimer = 0.0;
-                _catPurrCooldown = 3.8;
+                _catPurrCooldown = 3.5;
+                c.happyTimer = 2.8;
                 [[WinterAudioEngine shared] playCatPurr];
                 c.bubbleText = @"Purr~ ❤️";
                 c.bubbleTimer = 2.5;
@@ -1682,19 +1874,22 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         } else {
             _catPetTimer = MAX(0.0, _catPetTimer - dt * 2.0);
         }
-        if (cursorDist < 170.0) {
+        if (cursorDist < 170.0 && c.state != CatStateSleeping) {
             c.lookingAtCursor = YES;
             c.lookAngle = atan2(dy, dx);
-            if (fabs(dx) > 10.0) {
+            if (fabs(dx) > 10.0 && c.state != CatStateStretching) {
                 c.dir = (dx >= 0.0) ? 1.0 : -1.0;
             }
-            if (cursorDist < 75.0 && mouseLocal.y < c.y - 26.0 && c.state != CatStatePouncing && wsRandUnit() < 0.03) {
+            if (cursorDist < 75.0 && mouseLocal.y < c.y - 26.0 &&
+                (c.state == CatStateSitting || c.state == CatStateWalking) && wsRandUnit() < 0.025) {
                 c.state = CatStatePouncing;
                 c.vy = -170.0;
                 c.stateTimer = 0.7;
                 [self burstSnowAt:CGPointMake(c.x, c.y - 4.0) count:6 physics:physics windowID:c.windowID];
             }
         }
+    } else {
+        _hasCatLastMouse = NO;
     }
 
     c.stateTimer -= dt;
@@ -1710,6 +1905,34 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
             c.state = CatStateSitting;
             c.stateTimer = wsRandRange(1.5, 3.0);
             [self burstSnowAt:CGPointMake(c.x, c.y - 2.0) count:5 physics:physics windowID:c.windowID];
+        }
+    } else if (c.state == CatStateShaking) {
+        c.y = surfaceY;
+        if (c.stateTimer <= 0.0) {
+            c.state = CatStateSitting;
+            c.stateTimer = wsRandRange(1.5, 3.0);
+        }
+    } else if (c.state == CatStateGrooming) {
+        c.y = surfaceY;
+        if (c.stateTimer <= 0.0) {
+            c.state = (wsRandUnit() < 0.40) ? CatStateSleeping : CatStateWalking;
+            c.stateTimer = (c.state == CatStateSleeping) ? wsRandRange(7.5, 13.0) : wsRandRange(4.0, 8.0);
+        }
+    } else if (c.state == CatStateSleeping) {
+        c.y = surfaceY;
+        if (c.stateTimer <= 0.0) {
+            // Wake up with a big cozy stretch!
+            c.state = CatStateStretching;
+            c.stateTimer = 2.1;
+            c.bubbleText = @"Yawn~";
+            c.bubbleTimer = 1.6;
+        }
+    } else if (c.state == CatStateStretching) {
+        c.y = surfaceY;
+        if (c.stateTimer <= 0.0) {
+            c.state = CatStateWalking;
+            c.stateTimer = wsRandRange(4.5, 8.5);
+            if (wsRandUnit() < 0.35) c.dir = -c.dir;
         }
     } else if (c.state == CatStateWalking) {
         c.y = surfaceY;
@@ -1736,7 +1959,6 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         }
 
         if (c.stateTimer <= 0.0) {
-            // Decide whether to sit or hop onto a window / another ledge!
             if (c.hopCooldown <= 0.0 && wsRandUnit() < 0.55) {
                 if ([self tryCatHopToAnotherSurfaceWithPhysics:physics]) {
                     return;
@@ -1746,17 +1968,29 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
             c.stateTimer = wsRandRange(2.5, 5.5);
         }
     } else {
-        // Sitting
+        // Sitting -> naturally transition into grooming, napping, stretching, hopping, or walking
         c.y = surfaceY;
         if (c.stateTimer <= 0.0) {
-            if (c.hopCooldown <= 0.0 && wsRandUnit() < 0.50) {
-                if ([self tryCatHopToAnotherSurfaceWithPhysics:physics]) {
-                    return;
+            CGFloat roll = wsRandUnit();
+            if (roll < 0.22) {
+                c.state = CatStateGrooming;
+                c.stateTimer = wsRandRange(2.2, 3.6);
+            } else if (roll < 0.38) {
+                c.state = CatStateSleeping;
+                c.stateTimer = wsRandRange(7.0, 12.5);
+            } else if (roll < 0.50) {
+                c.state = CatStateStretching;
+                c.stateTimer = 2.0;
+            } else {
+                if (c.hopCooldown <= 0.0 && wsRandUnit() < 0.50) {
+                    if ([self tryCatHopToAnotherSurfaceWithPhysics:physics]) {
+                        return;
+                    }
                 }
+                c.state = CatStateWalking;
+                c.stateTimer = wsRandRange(4.0, 8.0);
+                if (wsRandUnit() < 0.4) c.dir = -c.dir;
             }
-            c.state = CatStateWalking;
-            c.stateTimer = wsRandRange(4.0, 8.0);
-            if (wsRandUnit() < 0.4) c.dir = -c.dir;
         }
     }
 }

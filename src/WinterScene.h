@@ -8,7 +8,12 @@ typedef NS_ENUM(NSInteger, CatState) {
     CatStateWalking = 0,
     CatStateSitting = 1,
     CatStatePouncing = 2,
-    CatStateJumpingToLedge = 3
+    CatStateJumpingToLedge = 3,
+    CatStateSleeping = 4,
+    CatStateStretching = 5,
+    CatStateGrooming = 6,
+    CatStateShaking = 7,
+    CatStateCarried = 8
 };
 
 @interface SnowCat : NSObject
@@ -27,6 +32,17 @@ typedef NS_ENUM(NSInteger, CatState) {
 @property (nonatomic, assign) BOOL isBlinking;
 @property (nonatomic, assign) CGFloat lookAngle;
 @property (nonatomic, assign) BOOL lookingAtCursor;
+// Live eye tracking, emotions, snow-on-head, and animation phases
+@property (nonatomic, assign) CGFloat eyeLookX;       // -1.6 .. +1.6 in local flipped space
+@property (nonatomic, assign) CGFloat eyeLookY;       // -1.3 .. +1.3
+@property (nonatomic, assign) CGFloat happyTimer;     // >0 -> happy ^_^ eyes & rosy cheeks
+@property (nonatomic, assign) CGFloat earTwitch;      // 0..1 twitch impulse
+@property (nonatomic, assign) CGFloat earTwitchTimer;
+@property (nonatomic, assign) CGFloat snowOnHead;     // 0..1 snow accumulation on head/hat
+@property (nonatomic, assign) CGFloat animPhase;      // breath / stretch / groom / shake / dangle
+@property (nonatomic, assign) CGFloat scarfWavePhase;
+@property (nonatomic, assign) CGFloat garlandBatCooldown;
+@property (nonatomic, assign) CGFloat heartSpawnCooldown;
 // Parabolic ledge jump state
 @property (nonatomic, assign) CGPoint jumpStart;
 @property (nonatomic, assign) CGPoint jumpEnd;
@@ -252,11 +268,15 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 - (void)updatePassiveGarlandPullTo:(CGPoint)pt settings:(SnowSettings *)settings;
 - (void)endPassiveGarlandPull;
 
-// Cat interactive play
+// Cat interactive play & pickup/carry
 - (void)triggerCatJumpToWindowWithPhysics:(SnowPhysics *)physics;
 - (void)triggerCatHopWithPhysics:(SnowPhysics *)physics;
 - (void)dropCatTreatWithPhysics:(SnowPhysics *)physics;
 - (void)handlePassiveClickAt:(CGPoint)pt physics:(SnowPhysics *)physics settings:(SnowSettings *)settings;
+- (BOOL)tryBeginCatGrabAt:(CGPoint)pt settings:(SnowSettings *)settings;
+- (void)updateCatCarryTo:(CGPoint)pt;
+- (void)endCatCarryWithPhysics:(SnowPhysics *)physics settings:(SnowSettings *)settings;
+- (BOOL)isHoldingOrGrabbingCat;
 
 // Snow Tornado, Snow Explosion, Random, Reset & Labs Experimental
 - (void)triggerSnowTornado;
