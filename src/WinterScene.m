@@ -54,6 +54,9 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 @implementation CatTreat
 @end
 
+@implementation FishArcadeItem
+@end
+
 @implementation SnowTornado
 @end
 
@@ -77,6 +80,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     CGFloat _grabLastSag;
     CGPoint _grabbedHandlePoint;
     BOOL _hasActiveGarlandMotion;
+    CGFloat _fishSpawnTimer;
 }
 
 - (GarlandString *)grabbedGarland { return _grabbedGarland; }
@@ -116,6 +120,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         _windowGarlands = [NSMutableDictionary dictionary];
         _frameGarlands = [NSMutableArray array];
         _treats = [NSMutableArray array];
+        _fishItems = [NSMutableArray array];
         _patricks = [NSMutableArray array];
         _squidward = [[GrumpySquidward alloc] init];
         _squidward.x = MAX(120.0, bounds.width * 0.65);
@@ -939,6 +944,36 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     [_thrownBalls addObject:tb];
 }
 
+- (void)catReactWithBubble:(NSString *)text happy:(BOOL)happy {
+    if (!_isPrimaryScreen) return;
+    _cat.bubbleText = text;
+    _cat.bubbleTimer = 2.6;
+    if (happy) {
+        _cat.happyTimer = 2.8;
+        [self addPopup:@"❤️" at:CGPointMake(_cat.x + wsRandRange(-10, 10), _cat.y - 56.0)];
+    }
+}
+
+- (void)startCatchFishGame {
+    if (!_isPrimaryScreen) return;
+    _fishGameActive = YES;
+    _fishGameFinished = NO;
+    _fishGameTimeLeft = 30.0;
+    _fishGameScore = 0;
+    _fishGameCombo = 0;
+    _fishSpawnTimer = 0.25;
+    [_fishItems removeAllObjects];
+    _cat.state = CatStateWalking;
+    _cat.bubbleText = @"Catch 🐟!";
+    _cat.bubbleTimer = 1.8;
+}
+
+- (void)stopCatchFishGame {
+    _fishGameActive = NO;
+    _fishGameFinished = NO;
+    [_fishItems removeAllObjects];
+}
+
 - (void)resetSnowballGame {
     _snowballScore = 0;
     _snowballHits = 0;
@@ -1056,6 +1091,13 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         }
     }
 
+    if (scored) {
+        NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+        if (_snowballScore > [d integerForKey:@"solstice_snowball_best_score"]) {
+            [d setInteger:_snowballScore forKey:@"solstice_snowball_best_score"];
+        }
+    }
+
     // 5. Add a little snow if hitting near a window edge
     for (NSNumber *idNum in physics.orderedWindowIDs) {
         SnowDrift *drift = physics.windowDrifts[idNum];
@@ -1106,6 +1148,9 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     if (_isPrimaryScreen && settings.showCat) {
         [self stepTreatsWithDt:clampedDt physics:physics trackedMap:trackedMap];
         [self stepCatWithDt:clampedDt physics:physics trackedMap:trackedMap mouseLocal:mouseLocal hasMouse:hasMouse settings:settings];
+        if (_fishGameActive) {
+            [self stepFishArcadeWithDt:clampedDt mouseLocal:mouseLocal hasMouse:hasMouse physics:physics trackedMap:trackedMap];
+        }
     }
 
     // 2. Update snowplows
@@ -1471,6 +1516,108 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
 }
 
 #pragma mark - Cat AI (Bottom + Window Walking + Play Modes!)
+
+- (void)stepFishArcadeWithDt:(CGFloat)dt
+                  mouseLocal:(CGPoint)mouseLocal
+                    hasMouse:(BOOL)hasMouse
+                     physics:(SnowPhysics *)physics
+                  trackedMap:(NSDictionary<NSNumber *, TrackedWindow *> *)trackedMap {
+    if (_fishGameFinished) return;
+
+    _fishGameTimeLeft = MAX(0.0, _fishGameTimeLeft - dt);
+    if (_fishGameTimeLeft <= 0.0) {
+        _fishGameFinished = YES;
+        [_fishItems removeAllObjects];
+        NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+        if (_fishGameScore > [d integerForKey:@"solstice_fish_best_score"]) {
+            [d setInteger:_fishGameScore forKey:@"solstice_fish_best_score"];
+        }
+        _cat.happyTimer = 3.0;
+        _cat.bubbleText = [NSString stringWithFormat:@"Score %ld! 🐟", (long)_fishGameScore];
+        _cat.bubbleTimer = 3.2;
+        [[WinterAudioEngine shared] playCatPurr];
+        return;
+    }
+
+    // Responsive arcade cat control following cursor X!
+    SnowCat *c = _cat;
+    if (hasMouse && c.state != CatStateJumpingToLedge && c.state != CatStateCarried) {
+        CGFloat dx = mouseLocal.x - c.x;
+        if (fabs(dx) > 6.0) {
+            c.dir = (dx >= 0.0) ? 1.0 : -1.0;
+            CGFloat move = MAX(-520.0 * dt, MIN(520.0 * dt, dx * 12.0 * dt));
+            c.x = MAX(36.0, MIN(_bounds.width - 36.0, c.x + move));
+            c.state = CatStateWalking;
+            c.walkPhase += dt * 16.0;
+            TrackedWindow *dockWin = trackedMap[@(kDockWindowID)];
+            if (dockWin && c.x >= dockWin.rect.origin.x - 10.0 && c.x <= CGRectGetMaxX(dockWin.rect) + 10.0) {
+                c.windowID = kDockWindowID;
+                c.offsetX = c.x - dockWin.rect.origin.x;
+                c.y = dockWin.rect.origin.y;
+            } else {
+                c.windowID = 0;
+                c.y = _bounds.height;
+            }
+        }
+    }
+
+    // Spawn falling fish & snowball hazards
+    _fishSpawnTimer -= dt;
+    if (_fishSpawnTimer <= 0.0) {
+        _fishSpawnTimer = wsRandRange(0.32, 0.52);
+        FishArcadeItem *item = [[FishArcadeItem alloc] init];
+        item.x = wsRandRange(70.0, MAX(120.0, _bounds.width - 70.0));
+        item.y = 55.0;
+        CGFloat roll = wsRandUnit();
+        if (roll < 0.60) {
+            item.kind = 0; // Silver fish (+10)
+            item.vy = wsRandRange(210.0, 290.0);
+        } else if (roll < 0.76) {
+            item.kind = 1; // Golden fish (+25)
+            item.vy = wsRandRange(280.0, 360.0);
+        } else {
+            item.kind = 2; // Icy snowball hazard (-15)
+            item.vy = wsRandRange(250.0, 340.0);
+        }
+        item.wobblePhase = wsRandRange(0.0, 6.28);
+        [_fishItems addObject:item];
+    }
+
+    // Step items & check catches!
+    for (NSInteger i = (NSInteger)_fishItems.count - 1; i >= 0; i--) {
+        FishArcadeItem *it = _fishItems[(NSUInteger)i];
+        it.y += it.vy * dt;
+        it.wobblePhase += dt * 5.0;
+        it.x += sin(it.wobblePhase) * 28.0 * dt;
+
+        if (fabs(it.x - c.x) < 46.0 && fabs(it.y - (c.y - 26.0)) < 42.0) {
+            if (it.kind == 2) {
+                _fishGameCombo = 0;
+                _fishGameScore = MAX(0, _fishGameScore - 15);
+                c.state = CatStateShaking;
+                c.stateTimer = 0.35;
+                [self addPopup:@"-15 ❄️" at:CGPointMake(it.x, it.y - 14.0)];
+                [self burstSnowAt:CGPointMake(it.x, it.y) count:12 physics:physics windowID:c.windowID];
+            } else {
+                _fishGameCombo++;
+                NSInteger pts = (it.kind == 1 ? 25 : 10) + MIN(15, (_fishGameCombo - 1) * 2);
+                _fishGameScore += pts;
+                c.fishCarryTimer = 0.9;
+                c.happyTimer = 0.9;
+                NSString *tag = (it.kind == 1) ? [NSString stringWithFormat:@"+%ld ✨🐟", (long)pts]
+                                               : [NSString stringWithFormat:@"+%ld 🐟", (long)pts];
+                [self addPopup:tag at:CGPointMake(it.x, it.y - 16.0)];
+                if (it.kind == 1) [[WinterAudioEngine shared] playCatPurr];
+            }
+            [_fishItems removeObjectAtIndex:(NSUInteger)i];
+            continue;
+        }
+
+        if (it.y > _bounds.height + 24.0) {
+            [_fishItems removeObjectAtIndex:(NSUInteger)i];
+        }
+    }
+}
 
 - (void)stepTreatsWithDt:(CGFloat)dt
                  physics:(SnowPhysics *)physics

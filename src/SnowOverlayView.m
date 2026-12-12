@@ -326,6 +326,10 @@
         if (self.onThrowSnowball) self.onThrowSnowball(pt);
     } else if (self.interactionMode == OverlayModeHangGarland) {
         if (self.onGarlandBegin) self.onGarlandBegin(pt);
+    } else if (self.interactionMode == OverlayModeCatchFish) {
+        if (_scene.fishGameFinished) {
+            [_scene startCatchFishGame];
+        }
     }
 }
 
@@ -805,7 +809,10 @@
         [self drawRollingBall:_scene.rollingBall inContext:ctx];
     }
 
-    // Snowball fight splats, flying snowballs, tornado & explosion
+    // Snowball fight splats, flying snowballs, Catch-the-Fish arcade items, tornado & explosion
+    for (FishArcadeItem *fi in _scene.fishItems) {
+        [self drawFishArcadeItem:fi inContext:ctx];
+    }
     for (SnowSplat *sp in _scene.splats) {
         [self drawSplat:sp inContext:ctx];
     }
@@ -2525,6 +2532,45 @@
     CGContextRestoreGState(ctx);
 }
 
+- (void)drawFishArcadeItem:(FishArcadeItem *)it inContext:(CGContextRef)ctx {
+    CGContextSaveGState(ctx);
+    CGContextTranslateCTM(ctx, it.x, it.y);
+    if (it.kind == 2) {
+        // Icy snowball hazard with subtle cyan warning glow
+        CGContextSetRGBFillColor(ctx, 0.45, 0.80, 1.0, 0.30);
+        CGContextFillEllipseInRect(ctx, CGRectMake(-16, -16, 32, 32));
+        [self drawSnowballAt:CGPointZero radius:11.0 inContext:ctx];
+        CGContextSetRGBStrokeColor(ctx, 0.25, 0.62, 0.96, 0.95);
+        CGContextSetLineWidth(ctx, 1.6);
+        CGContextStrokeEllipseInRect(ctx, CGRectMake(-11, -11, 22, 22));
+    } else {
+        BOOL gold = (it.kind == 1);
+        CGContextRotateCTM(ctx, M_PI * 0.48 + sin(it.wobblePhase) * 0.22);
+        if (gold) {
+            CGContextSetRGBFillColor(ctx, 1.0, 0.84, 0.24, 0.34);
+            CGContextFillEllipseInRect(ctx, CGRectMake(-18, -14, 36, 28));
+            CGContextSetRGBFillColor(ctx, 1.0, 0.78, 0.16, 1.0);
+        } else {
+            CGContextSetRGBFillColor(ctx, 0.46, 0.76, 0.96, 1.0);
+        }
+        CGContextFillEllipseInRect(ctx, CGRectMake(-11, -6.5, 21, 13));
+        // Tail fin
+        CGMutablePathRef fin = CGPathCreateMutable();
+        CGPathMoveToPoint(fin, NULL, 9, 0);
+        CGPathAddLineToPoint(fin, NULL, 16, -6.5);
+        CGPathAddLineToPoint(fin, NULL, 14, 0);
+        CGPathAddLineToPoint(fin, NULL, 16, 6.5);
+        CGPathCloseSubpath(fin);
+        CGContextAddPath(ctx, fin);
+        CGContextFillPath(ctx);
+        CGPathRelease(fin);
+        // Eye
+        CGContextSetRGBFillColor(ctx, 0.10, 0.12, 0.16, 1.0);
+        CGContextFillEllipseInRect(ctx, CGRectMake(-7.5, -2.5, 2.6, 2.6));
+    }
+    CGContextRestoreGState(ctx);
+}
+
 #pragma mark - Mode Banner
 
 - (void)drawModeBanner {
@@ -2552,6 +2598,17 @@
         badge = @"💡 LIGHTS MODE";
         accR = 1.00; accG = 0.80; accB = 0.26;
         detail = @"Grab any garland & pull down to stretch  •  Drag empty space to hang new  •  Esc or Right-Click";
+    } else if (self.interactionMode == OverlayModeCatchFish) {
+        badge = @"🐟 CATCH THE FISH";
+        accR = 0.22; accG = 0.88; accB = 0.78;
+        NSInteger best = [[NSUserDefaults standardUserDefaults] integerForKey:@"solstice_fish_best_score"];
+        if (_scene.fishGameFinished) {
+            detail = [NSString stringWithFormat:@"🏆 TIME'S UP!  Score: %ld (Best: %ld)  •  Click anywhere to play again  •  Esc to exit",
+                      (long)_scene.fishGameScore, (long)MAX(best, _scene.fishGameScore)];
+        } else {
+            detail = [NSString stringWithFormat:@"Time: %ds  •  Score: %ld  •  Combo: x%ld  •  Move mouse to catch 🐟 & dodge ❄️",
+                      (int)ceil(_scene.fishGameTimeLeft), (long)_scene.fishGameScore, (long)MAX(1, _scene.fishGameCombo)];
+        }
     }
     if (!badge) return;
 

@@ -55,6 +55,9 @@
     NSSegmentedControl *_catBehaviorControl;
     NSButton *_laserToggleBtn;
 
+    // Games tab
+    NSTextField *_gamesScoresLabel;
+
     // Hidden Experimental / Labs panel
     NSView *_labsView;
     NSButton *_squidwardCheck;
@@ -106,11 +109,12 @@ static const CGFloat kContentWidth = 296.0;
     [outer addArrangedSubview:header];
     [header.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
 
-    // Clean 4-Tab Segmented Bar
-    _tabControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Main", @"Snow", @"Lights", @"Cat"]
+    // Clean 5-Tab Segmented Bar
+    _tabControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Main", @"Snow", @"Lights", @"Cat", @"Games"]
                                                     trackingMode:NSSegmentSwitchTrackingSelectOne
                                                           target:self
                                                           action:@selector(tabChanged:)];
+    _tabControl.controlSize = NSControlSizeSmall;
     _tabControl.segmentDistribution = NSSegmentDistributionFillEqually;
     _tabControl.selectedSegment = 0;
     [outer addArrangedSubview:_tabControl];
@@ -127,7 +131,8 @@ static const CGFloat kContentWidth = 296.0;
         [self buildMainTab],
         [self buildSnowTab],
         [self buildLightsTab],
-        [self buildCatTab]
+        [self buildCatTab],
+        [self buildGamesTab]
     ];
 
     for (NSView *tv in _tabViews) {
@@ -188,6 +193,13 @@ static const CGFloat kContentWidth = 296.0;
 
     [self showTabIndex:0];
     [self syncFromSettings];
+    [self refreshGameScores];
+}
+
+- (void)viewWillAppear {
+    [super viewWillAppear];
+    [self syncFromSettings];
+    [self refreshGameScores];
 }
 
 #pragma mark - Tab Builders
@@ -407,6 +419,61 @@ static const CGFloat kContentWidth = 296.0;
     [tip.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
 
     return s;
+}
+
+- (NSView *)buildGamesTab {
+    NSStackView *s = [self makeTabStack];
+    s.spacing = 8;
+
+    [s addArrangedSubview:[self makeSectionLabel:@"Floating Board Games (Windowed)"]];
+    NSButton *tttBtn = [NSButton buttonWithTitle:@"❄️ Tic-Tac-Toe" target:self action:@selector(ticTacToeClicked:)];
+    tttBtn.bezelStyle = NSBezelStyleRounded;
+    NSButton *memBtn = [NSButton buttonWithTitle:@"🃏 Winter Memory" target:self action:@selector(winterMemoryClicked:)];
+    memBtn.bezelStyle = NSBezelStyleRounded;
+    [s addArrangedSubview:[self makePairRow:tttBtn right:memBtn]];
+
+    NSTextField *boardTip = [NSTextField wrappingLabelWithString:@"Opens in a frosted floating panel — clicks inside stay in the game without blocking your other apps."];
+    boardTip.font = [NSFont systemFontOfSize:10.5];
+    boardTip.textColor = [NSColor secondaryLabelColor];
+    [s addArrangedSubview:boardTip];
+    [boardTip.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    [s addArrangedSubview:[self makeDivider]];
+    [s addArrangedSubview:[self makeSectionLabel:@"Full-Screen Winter Arcade"]];
+
+    NSButton *fishBtn = [NSButton buttonWithTitle:@"🐟 Catch the Fish (30s Arcade)" target:self action:@selector(catchFishClicked:)];
+    fishBtn.bezelStyle = NSBezelStyleRounded;
+    [fishBtn.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+    [s addArrangedSubview:fishBtn];
+
+    NSButton *sbBtn = [NSButton buttonWithTitle:@"🎯 Snowball Fight" target:self action:@selector(snowballClicked:)];
+    sbBtn.bezelStyle = NSBezelStyleRounded;
+    NSButton *smBtn = [NSButton buttonWithTitle:@"⛄️ Snowman Mode" target:self action:@selector(snowmanClicked:)];
+    smBtn.bezelStyle = NSBezelStyleRounded;
+    [s addArrangedSubview:[self makePairRow:sbBtn right:smBtn]];
+
+    [s addArrangedSubview:[self makeDivider]];
+    [s addArrangedSubview:[self makeSectionLabel:@"🏆 Best Scores"]];
+
+    _gamesScoresLabel = [NSTextField wrappingLabelWithString:@""];
+    _gamesScoresLabel.font = [NSFont monospacedDigitSystemFontOfSize:11 weight:NSFontWeightMedium];
+    _gamesScoresLabel.textColor = [NSColor secondaryLabelColor];
+    [s addArrangedSubview:_gamesScoresLabel];
+    [_gamesScoresLabel.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+
+    return s;
+}
+
+- (void)refreshGameScores {
+    if (!_gamesScoresLabel) return;
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    NSInteger tttW = [d integerForKey:@"solstice_ttt_wins"];
+    NSInteger memB = [d integerForKey:@"solstice_memory_best_moves"];
+    NSInteger fishB = [d integerForKey:@"solstice_fish_best_score"];
+    NSInteger sbB = [d integerForKey:@"solstice_snowball_best_score"];
+    NSString *memStr = (memB > 0) ? [NSString stringWithFormat:@"%ld moves", (long)memB] : @"—";
+    _gamesScoresLabel.stringValue = [NSString stringWithFormat:@"❄️ Tic-Tac-Toe: %ld wins   •   🃏 Memory: %@\n🐟 Catch Fish: %ld pts   •   🎯 Snowballs: %ld pts",
+                                     (long)tttW, memStr, (long)fishB, (long)sbB];
 }
 
 - (NSView *)buildLabsView {
@@ -739,6 +806,9 @@ static const CGFloat kContentWidth = 296.0;
 - (void)hangGarlandClicked:(id)sender { if (self.onHangGarland) self.onHangGarland(); }
 - (void)clearCustomGarlandsClicked:(id)sender { if (self.onClearCustomGarlands) self.onClearCustomGarlands(); }
 - (void)snowballClicked:(id)sender { if (self.onSnowballFight) self.onSnowballFight(); }
+- (void)ticTacToeClicked:(id)sender { if (self.onTicTacToe) self.onTicTacToe(); }
+- (void)winterMemoryClicked:(id)sender { if (self.onWinterMemory) self.onWinterMemory(); }
+- (void)catchFishClicked:(id)sender { if (self.onCatchFish) self.onCatchFish(); }
 - (void)dropTreatClicked:(id)sender { if (self.onDropTreat) self.onDropTreat(); }
 - (void)tornadoClicked:(id)sender { if (self.onSnowTornado) self.onSnowTornado(); }
 - (void)explosionClicked:(id)sender { if (self.onSnowExplosion) self.onSnowExplosion(); }

@@ -7,6 +7,7 @@
 #import "SnowOverlayView.h"
 #import "PopoverViewController.h"
 #import "WinterAudioEngine.h"
+#import "MiniGamesWindow.h"
 
 @interface OverlayWindow : NSWindow
 @property (nonatomic, assign) BOOL allowKeyForSculpt;
@@ -195,6 +196,15 @@
     vc.onSnowballFight = ^{
         [weakSelf enterMode:OverlayModeSnowballFight];
     };
+    vc.onTicTacToe = ^{
+        [weakSelf openMiniGame:MiniGameTicTacToe];
+    };
+    vc.onWinterMemory = ^{
+        [weakSelf openMiniGame:MiniGameWinterMemory];
+    };
+    vc.onCatchFish = ^{
+        [weakSelf enterMode:OverlayModeCatchFish];
+    };
     vc.onHangGarland = ^{
         [weakSelf enterMode:OverlayModeHangGarland];
     };
@@ -241,6 +251,27 @@
     _popover = [[NSPopover alloc] init];
     _popover.behavior = NSPopoverBehaviorTransient;
     _popover.contentViewController = vc;
+
+    MiniGamesWindowController *mg = [MiniGamesWindowController shared];
+    __weak PopoverViewController *weakVC = vc;
+    mg.onCatReaction = ^(NSString *bubbleText, BOOL happy) {
+        AppDelegate *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        for (ScreenOverlay *ov in strongSelf->_overlays) {
+            if (ov.scene.isPrimaryScreen) {
+                [ov.scene catReactWithBubble:bubbleText happy:happy];
+            }
+        }
+    };
+    mg.onScoresUpdated = ^{
+        [weakVC refreshGameScores];
+    };
+}
+
+- (void)openMiniGame:(MiniGameKind)kind {
+    if (_popover.isShown) [_popover performClose:nil];
+    if (_currentMode != OverlayModeNone) [self exitInteractionMode];
+    [[MiniGamesWindowController shared] showGame:kind];
 }
 
 - (void)togglePopover:(id)sender {
@@ -266,11 +297,20 @@
 
 - (void)enterMode:(OverlayInteractionMode)mode {
     if (_popover.isShown) [_popover performClose:nil];
+    [[MiniGamesWindowController shared] closePanel];
     _currentMode = mode;
+    if (mode == OverlayModeCatchFish) {
+        SnowSettings *s = [SnowSettings shared];
+        s.isEnabled = YES;
+        s.showCat = YES;
+        [s save];
+    }
     [NSApp activateIgnoringOtherApps:YES];
     for (ScreenOverlay *ov in _overlays) {
         if (mode == OverlayModeSnowballFight) {
             [ov.scene resetSnowballGame];
+        } else if (mode == OverlayModeCatchFish) {
+            [ov.scene startCatchFishGame];
         }
         [ov setInteractionMode:mode];
     }
@@ -281,6 +321,7 @@
     for (ScreenOverlay *ov in _overlays) {
         [ov.scene cancelIncompleteSculpt];
         [ov.scene cancelGarlandPreview];
+        [ov.scene stopCatchFishGame];
         [ov setInteractionMode:OverlayModeNone];
     }
 }
@@ -499,6 +540,7 @@
         if (_currentMode != OverlayModeNone) {
             [self exitInteractionMode];
         }
+        [[MiniGamesWindowController shared] closePanel];
         for (ScreenOverlay *ov in _overlays) {
             if (ov.window.isVisible) {
                 [ov.window orderOut:nil];

@@ -197,6 +197,14 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 @property (nonatomic, assign) BOOL landed;
 @end
 
+@interface FishArcadeItem : NSObject
+@property (nonatomic, assign) CGFloat x;
+@property (nonatomic, assign) CGFloat y;
+@property (nonatomic, assign) CGFloat vy;
+@property (nonatomic, assign) NSInteger kind; // 0 = silver fish (+10), 1 = golden fish (+25), 2 = ice snowball (-15)
+@property (nonatomic, assign) CGFloat wobblePhase;
+@end
+
 @interface WinterScene : NSObject
 
 @property (nonatomic, assign) CGSize bounds;
@@ -236,6 +244,13 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 @property (nonatomic, weak) Snowman *activeSculptSnowman;
 @property (nonatomic, assign) NSInteger snowballScore;
 @property (nonatomic, assign) NSInteger snowballHits;
+// Catch the Fish arcade mini-game
+@property (nonatomic, assign, readonly) BOOL fishGameActive;
+@property (nonatomic, assign, readonly) BOOL fishGameFinished;
+@property (nonatomic, assign, readonly) CGFloat fishGameTimeLeft;
+@property (nonatomic, assign, readonly) NSInteger fishGameScore;
+@property (nonatomic, assign, readonly) NSInteger fishGameCombo;
+@property (nonatomic, strong, readonly) NSMutableArray<FishArcadeItem *> *fishItems;
 
 - (instancetype)initWithBounds:(CGSize)bounds isPrimary:(BOOL)isPrimary;
 - (void)stepWithDeltaTime:(CGFloat)dt
@@ -255,9 +270,12 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 - (void)cancelIncompleteSculpt;
 - (void)clearSnowmenWithPhysics:(SnowPhysics *)physics burst:(BOOL)burst;
 
-// Snowball fight mini-game
+// Snowball fight & Catch the Fish mini-games
 - (void)throwSnowballTo:(CGPoint)target;
 - (void)resetSnowballGame;
+- (void)startCatchFishGame;
+- (void)stopCatchFishGame;
+- (void)catReactWithBubble:(NSString *)text happy:(BOOL)happy;
 
 // Interactive garland hanging & grab-to-stretch
 - (void)beginGarlandAt:(CGPoint)pt;
