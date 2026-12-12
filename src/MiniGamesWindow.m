@@ -394,31 +394,34 @@ typedef struct {
 
     // 2. Twinkling stars & crescent moon
     CGContextSetRGBFillColor(ctx, 1.0, 0.98, 0.86, 0.78);
-    const CGFloat stars[7][2] = { {28,22}, {74,38}, {128,18}, {182,34}, {230,24}, {265,46}, {104,58} };
-    for (int i = 0; i < 7; i++) {
-        CGContextFillEllipseInRect(ctx, CGRectMake(stars[i][0], stars[i][1], 2.2, 2.2));
+    const CGFloat stars[9][2] = {
+        {0.08, 22}, {0.20, 42}, {0.33, 18}, {0.48, 36},
+        {0.62, 24}, {0.75, 48}, {0.86, 62}, {0.14, 68}, {0.56, 60}
+    };
+    for (int i = 0; i < 9; i++) {
+        CGContextFillEllipseInRect(ctx, CGRectMake(stars[i][0] * w, stars[i][1], 2.2, 2.2));
     }
     CGContextSetRGBFillColor(ctx, 1.0, 0.95, 0.76, 0.92);
-    CGContextFillEllipseInRect(ctx, CGRectMake(w - 48, 16, 20, 20));
+    CGContextFillEllipseInRect(ctx, CGRectMake(w - 52, 16, 22, 22));
     CGContextSetRGBFillColor(ctx, 0.09, 0.15, 0.28, 1.0);
-    CGContextFillEllipseInRect(ctx, CGRectMake(w - 42, 14, 18, 18));
+    CGContextFillEllipseInRect(ctx, CGRectMake(w - 45, 14, 20, 20));
 
     // 3. Distant snowy pine tree + two cozy cat houses!
-    CGFloat groundY = h - 22.0;
+    CGFloat groundY = h - 24.0;
     // Mini pine tree in center-back
     CGContextSetRGBFillColor(ctx, 0.10, 0.32, 0.24, 0.95);
     for (int tier = 0; tier < 3; tier++) {
-        CGFloat ty = groundY - 58.0 + tier * 15.0;
-        CGFloat hw = 10.0 + tier * 7.0;
+        CGFloat ty = groundY - 68.0 + tier * 17.0;
+        CGFloat hw = 12.0 + tier * 8.0;
         CGMutablePathRef tr = CGPathCreateMutable();
         CGPathMoveToPoint(tr, NULL, w * 0.5, ty);
-        CGPathAddLineToPoint(tr, NULL, w * 0.5 - hw, ty + 20.0);
-        CGPathAddLineToPoint(tr, NULL, w * 0.5 + hw, ty + 20.0);
+        CGPathAddLineToPoint(tr, NULL, w * 0.5 - hw, ty + 23.0);
+        CGPathAddLineToPoint(tr, NULL, w * 0.5 + hw, ty + 23.0);
         CGPathCloseSubpath(tr);
         CGContextAddPath(ctx, tr); CGContextFillPath(ctx); CGPathRelease(tr);
     }
-    [self drawCatHouseAtX:44.0 baseY:groundY + 2.0 scale:0.86 inContext:ctx];
-    [self drawCatHouseAtX:w - 44.0 baseY:groundY + 2.0 scale:0.86 inContext:ctx];
+    [self drawCatHouseAtX:54.0 baseY:groundY + 2.0 scale:0.98 inContext:ctx];
+    [self drawCatHouseAtX:w - 54.0 baseY:groundY + 2.0 scale:0.98 inContext:ctx];
 
     // 4. Solid snowy ground hill
     CGMutablePathRef hill = CGPathCreateMutable();
@@ -564,7 +567,7 @@ typedef struct {
 - (void)ensurePanel {
     if (_panel) return;
 
-    NSRect frame = NSMakeRect(0, 0, 320, 384);
+    NSRect frame = NSMakeRect(0, 0, 400, 456);
     _panel = [[NSPanel alloc] initWithContentRect:frame
                                         styleMask:(NSWindowStyleMaskTitled |
                                                    NSWindowStyleMaskClosable |
@@ -597,10 +600,10 @@ typedef struct {
     _panel.contentView = bg;
 
     NSTextField *title = [NSTextField labelWithString:@"🎮 Winter Mini-Games"];
-    title.font = [NSFont boldSystemFontOfSize:13];
+    title.font = [NSFont boldSystemFontOfSize:14];
     title.textColor = [NSColor whiteColor];
     title.alignment = NSTextAlignmentCenter;
-    title.frame = NSMakeRect(40, 354, 240, 20);
+    title.frame = NSMakeRect(40, 424, 320, 22);
     [bg addSubview:title];
 
     _gameSwitch = [NSSegmentedControl segmentedControlWithLabels:@[@"❄️ Tic-Tac-Toe", @"🃏 Memory", @"🐟 Catch Fish"]
@@ -610,7 +613,7 @@ typedef struct {
     _gameSwitch.controlSize = NSControlSizeSmall;
     _gameSwitch.segmentDistribution = NSSegmentDistributionFillEqually;
     _gameSwitch.selectedSegment = 0;
-    _gameSwitch.frame = NSMakeRect(16, 322, 288, 22);
+    _gameSwitch.frame = NSMakeRect(16, 390, 368, 24);
     [bg addSubview:_gameSwitch];
 
     [self buildTicTacToeViewInParent:bg];
@@ -665,19 +668,19 @@ typedef struct {
 #pragma mark - Catch the Fish Tab
 
 - (void)buildFishArenaViewInParent:(NSView *)parent {
-    _fishContainer = [[NSView alloc] initWithFrame:NSMakeRect(16, 12, 288, 302)];
+    _fishContainer = [[NSView alloc] initWithFrame:NSMakeRect(16, 12, 368, 370)];
     _fishContainer.hidden = YES;
     [parent addSubview:_fishContainer];
 
     NSInteger best = [[NSUserDefaults standardUserDefaults] integerForKey:@"solstice_fish_best_score"];
     _fishHUDLabel = [NSTextField labelWithString:[NSString stringWithFormat:@"Time: 30s  •  Score: 0  •  Best: %ld", (long)best]];
-    _fishHUDLabel.font = [NSFont monospacedDigitSystemFontOfSize:11.5 weight:NSFontWeightSemibold];
+    _fishHUDLabel.font = [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightSemibold];
     _fishHUDLabel.textColor = [NSColor colorWithCalibratedRed:0.84 green:0.95 blue:1.0 alpha:1.0];
     _fishHUDLabel.alignment = NSTextAlignmentCenter;
-    _fishHUDLabel.frame = NSMakeRect(0, 278, 288, 18);
+    _fishHUDLabel.frame = NSMakeRect(0, 346, 368, 18);
     [_fishContainer addSubview:_fishHUDLabel];
 
-    _fishArena = [[CatchFishArenaView alloc] initWithFrame:NSMakeRect(0, 38, 288, 232)];
+    _fishArena = [[CatchFishArenaView alloc] initWithFrame:NSMakeRect(0, 40, 368, 298)];
     __weak typeof(self) weakSelf = self;
     _fishArena.onHUDUpdate = ^(NSInteger score, NSInteger combo, CGFloat timeLeft, BOOL running, BOOL finished) {
         MiniGamesWindowController *s = weakSelf;
@@ -700,14 +703,14 @@ typedef struct {
 
     NSButton *playBtn = [NSButton buttonWithTitle:@"▶ Play / Restart (30s)" target:_fishArena action:@selector(startRound)];
     playBtn.bezelStyle = NSBezelStyleRounded;
-    playBtn.frame = NSMakeRect(54, 4, 180, 26);
+    playBtn.frame = NSMakeRect(94, 4, 180, 28);
     [_fishContainer addSubview:playBtn];
 }
 
 #pragma mark - Tic-Tac-Toe (❄️ vs 🐾)
 
 - (void)buildTicTacToeViewInParent:(NSView *)parent {
-    _tttContainer = [[NSView alloc] initWithFrame:NSMakeRect(16, 12, 288, 302)];
+    _tttContainer = [[NSView alloc] initWithFrame:NSMakeRect(16, 12, 368, 370)];
     [parent addSubview:_tttContainer];
 
     _tttModeControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Easy Cat", @"Smart Cat", @"2 Players"]
@@ -717,22 +720,22 @@ typedef struct {
     _tttModeControl.controlSize = NSControlSizeSmall;
     _tttModeControl.segmentDistribution = NSSegmentDistributionFillEqually;
     _tttModeControl.selectedSegment = 1;
-    _tttModeControl.frame = NSMakeRect(0, 276, 288, 22);
+    _tttModeControl.frame = NSMakeRect(0, 342, 368, 24);
     [_tttContainer addSubview:_tttModeControl];
 
     _tttStatusLabel = [NSTextField labelWithString:@"Your turn (❄️)"];
-    _tttStatusLabel.font = [NSFont systemFontOfSize:12 weight:NSFontWeightSemibold];
+    _tttStatusLabel.font = [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
     _tttStatusLabel.textColor = [NSColor colorWithCalibratedRed:0.84 green:0.94 blue:1.0 alpha:1.0];
     _tttStatusLabel.alignment = NSTextAlignmentCenter;
-    _tttStatusLabel.frame = NSMakeRect(0, 250, 288, 18);
+    _tttStatusLabel.frame = NSMakeRect(0, 314, 368, 20);
     [_tttContainer addSubview:_tttStatusLabel];
 
     _tttButtons = [NSMutableArray arrayWithCapacity:9];
-    CGFloat cell = 64.0;
-    CGFloat gap = 8.0;
+    CGFloat cell = 76.0;
+    CGFloat gap = 10.0;
     CGFloat gridW = cell * 3.0 + gap * 2.0;
-    CGFloat startX = (288.0 - gridW) * 0.5;
-    CGFloat topY = 242.0 - cell;
+    CGFloat startX = (368.0 - gridW) * 0.5;
+    CGFloat topY = 306.0 - cell;
 
     for (int idx = 0; idx < 9; idx++) {
         int r = idx / 3;
@@ -744,11 +747,11 @@ typedef struct {
         btn.tag = idx;
         btn.bordered = NO;
         btn.wantsLayer = YES;
-        btn.layer.cornerRadius = 11.0;
+        btn.layer.cornerRadius = 12.0;
         btn.layer.backgroundColor = [NSColor colorWithCalibratedWhite:1.0 alpha:0.12].CGColor;
         btn.layer.borderColor = [NSColor colorWithCalibratedRed:0.70 green:0.86 blue:1.0 alpha:0.28].CGColor;
         btn.layer.borderWidth = 1.0;
-        btn.font = [NSFont systemFontOfSize:28];
+        btn.font = [NSFont systemFontOfSize:32];
         btn.target = self;
         btn.action = @selector(tttCellClicked:);
         [_tttContainer addSubview:btn];
@@ -756,15 +759,15 @@ typedef struct {
     }
 
     _tttScoreLabel = [NSTextField labelWithString:@"❄️ 0  •  Draw 0  •  🐾 0"];
-    _tttScoreLabel.font = [NSFont monospacedDigitSystemFontOfSize:11 weight:NSFontWeightMedium];
+    _tttScoreLabel.font = [NSFont monospacedDigitSystemFontOfSize:11.5 weight:NSFontWeightMedium];
     _tttScoreLabel.textColor = [NSColor secondaryLabelColor];
     _tttScoreLabel.alignment = NSTextAlignmentCenter;
-    _tttScoreLabel.frame = NSMakeRect(0, 32, 288, 16);
+    _tttScoreLabel.frame = NSMakeRect(0, 36, 368, 16);
     [_tttContainer addSubview:_tttScoreLabel];
 
     NSButton *newBtn = [NSButton buttonWithTitle:@"↻ New Round" target:self action:@selector(resetTicTacToe)];
     newBtn.bezelStyle = NSBezelStyleRounded;
-    newBtn.frame = NSMakeRect(80, 2, 128, 26);
+    newBtn.frame = NSMakeRect(114, 4, 140, 28);
     [_tttContainer addSubview:newBtn];
 }
 
@@ -953,22 +956,22 @@ static const int kWinLines[8][3] = {
 #pragma mark - Winter Memory (4x3 = 6 Winter Pairs)
 
 - (void)buildMemoryViewInParent:(NSView *)parent {
-    _memContainer = [[NSView alloc] initWithFrame:NSMakeRect(16, 12, 288, 302)];
+    _memContainer = [[NSView alloc] initWithFrame:NSMakeRect(16, 12, 368, 370)];
     _memContainer.hidden = YES;
     [parent addSubview:_memContainer];
 
     _memStatusLabel = [NSTextField labelWithString:@"Moves: 0  •  Pairs: 0/6"];
-    _memStatusLabel.font = [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightSemibold];
+    _memStatusLabel.font = [NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightSemibold];
     _memStatusLabel.textColor = [NSColor colorWithCalibratedRed:0.84 green:0.94 blue:1.0 alpha:1.0];
     _memStatusLabel.alignment = NSTextAlignmentCenter;
-    _memStatusLabel.frame = NSMakeRect(0, 276, 288, 20);
+    _memStatusLabel.frame = NSMakeRect(0, 344, 368, 20);
     [_memContainer addSubview:_memStatusLabel];
 
     _memButtons = [NSMutableArray arrayWithCapacity:12];
-    CGFloat cw = 62.0, ch = 66.0, gap = 8.0;
+    CGFloat cw = 78.0, ch = 82.0, gap = 10.0;
     CGFloat gridW = cw * 4.0 + gap * 3.0;
-    CGFloat startX = (288.0 - gridW) * 0.5;
-    CGFloat topY = 264.0 - ch;
+    CGFloat startX = (368.0 - gridW) * 0.5;
+    CGFloat topY = 328.0 - ch;
 
     for (int idx = 0; idx < 12; idx++) {
         int r = idx / 4;
@@ -980,11 +983,11 @@ static const int kWinLines[8][3] = {
         btn.tag = idx;
         btn.bordered = NO;
         btn.wantsLayer = YES;
-        btn.layer.cornerRadius = 10.0;
+        btn.layer.cornerRadius = 11.0;
         btn.layer.backgroundColor = [NSColor colorWithCalibratedRed:0.20 green:0.32 blue:0.46 alpha:0.48].CGColor;
         btn.layer.borderColor = [NSColor colorWithCalibratedRed:0.70 green:0.86 blue:1.0 alpha:0.32].CGColor;
         btn.layer.borderWidth = 1.0;
-        btn.font = [NSFont systemFontOfSize:24];
+        btn.font = [NSFont systemFontOfSize:28];
         btn.target = self;
         btn.action = @selector(memCardClicked:);
         [_memContainer addSubview:btn];
@@ -993,7 +996,7 @@ static const int kWinLines[8][3] = {
 
     NSButton *newBtn = [NSButton buttonWithTitle:@"↻ New Shuffle" target:self action:@selector(resetMemory)];
     newBtn.bezelStyle = NSBezelStyleRounded;
-    newBtn.frame = NSMakeRect(80, 2, 128, 26);
+    newBtn.frame = NSMakeRect(114, 4, 140, 28);
     [_memContainer addSubview:newBtn];
 }
 
