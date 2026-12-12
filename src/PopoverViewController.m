@@ -255,11 +255,10 @@ static const CGFloat kContentWidth = 296.0;
     tornadoBtn.bezelStyle = NSBezelStyleRounded;
     [s addArrangedSubview:[self makePairRow:snowballBtn right:tornadoBtn]];
 
-    NSButton *shakeBtn = [NSButton buttonWithTitle:@"🌬️ Shake All" target:self action:@selector(shakeClicked:)];
-    shakeBtn.bezelStyle = NSBezelStyleRounded;
     NSButton *resetBtn = [NSButton buttonWithTitle:@"↩️ Reset" target:self action:@selector(resetClicked:)];
     resetBtn.bezelStyle = NSBezelStyleRounded;
-    [s addArrangedSubview:[self makePairRow:shakeBtn right:resetBtn]];
+    [resetBtn.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
+    [s addArrangedSubview:resetBtn];
 
     _lastActiveGarlandPreset = GarlandPresetTopBar;
     _mainSnowCheck = [NSButton checkboxWithTitle:@"❄️ Snow" target:self action:@selector(mainQuickToggled:)];
@@ -800,7 +799,6 @@ static const CGFloat kContentWidth = 296.0;
     if (self.onResetDefaults) self.onResetDefaults();
     [self syncFromSettings];
 }
-- (void)shakeClicked:(id)sender { if (self.onShakeAll) self.onShakeAll(); }
 - (void)plowClicked:(id)sender { if (self.onLaunchPlows) self.onLaunchPlows(); }
 - (void)snowmanClicked:(id)sender { if (self.onSculptSnowman) self.onSculptSnowman(); }
 - (void)hangGarlandClicked:(id)sender { if (self.onHangGarland) self.onHangGarland(); }
