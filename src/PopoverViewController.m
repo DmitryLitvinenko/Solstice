@@ -76,7 +76,7 @@ static const CGFloat kContentWidth = 296.0;
 - (void)loadView {
     NSView *root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 324, 458)];
     self.view = root;
-    _activePresetIndex = -1;
+    _activePresetIndex = 0;
     _lastTabIndex = 0;
 
     NSStackView *outer = [[NSStackView alloc] init];
@@ -845,7 +845,7 @@ static const CGFloat kContentWidth = 296.0;
 - (void)removeAllClicked:(id)sender { if (self.onRemoveAll) self.onRemoveAll(); }
 - (void)randomClicked:(id)sender { if (self.onRandomSurprise) self.onRandomSurprise(); }
 - (void)resetClicked:(id)sender {
-    _activePresetIndex = -1;
+    _activePresetIndex = 0;
     if (self.onResetDefaults) self.onResetDefaults();
     [self syncFromSettings];
 }

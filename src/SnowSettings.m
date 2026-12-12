@@ -17,23 +17,23 @@
         NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
         _isEnabled = [d objectForKey:@"snow_isEnabled"] ? [d boolForKey:@"snow_isEnabled"] : YES;
         _showSnow = [d objectForKey:@"snow_showSnow"] ? [d boolForKey:@"snow_showSnow"] : YES;
-        _intensity = [d objectForKey:@"snow_intensity"] ? [d doubleForKey:@"snow_intensity"] : 240.0;
-        _flakeSize = [d objectForKey:@"snow_flakeSize"] ? [d doubleForKey:@"snow_flakeSize"] : 1.0;
-        _wind = [d objectForKey:@"snow_wind"] ? [d doubleForKey:@"snow_wind"] : 0.15;
-        _maxDriftHeight = [d objectForKey:@"snow_maxDriftHeight"] ? [d doubleForKey:@"snow_maxDriftHeight"] : 48.0;
+        _intensity = [d objectForKey:@"snow_intensity"] ? [d doubleForKey:@"snow_intensity"] : 75.0;
+        _flakeSize = [d objectForKey:@"snow_flakeSize"] ? [d doubleForKey:@"snow_flakeSize"] : 0.8;
+        _wind = [d objectForKey:@"snow_wind"] ? [d doubleForKey:@"snow_wind"] : 0.05;
+        _maxDriftHeight = [d objectForKey:@"snow_maxDriftHeight"] ? [d doubleForKey:@"snow_maxDriftHeight"] : 18.0;
         _accumulateOnWindows = [d objectForKey:@"snow_accumulateOnWindows"] ? [d boolForKey:@"snow_accumulateOnWindows"] : YES;
         _accumulateOnBottom = [d objectForKey:@"snow_accumulateOnBottom"] ? [d boolForKey:@"snow_accumulateOnBottom"] : YES;
         _cursorInteraction = [d objectForKey:@"snow_cursorInteraction"] ? [d boolForKey:@"snow_cursorInteraction"] : YES;
-        _showTree = [d objectForKey:@"snow_showTree"] ? [d boolForKey:@"snow_showTree"] : YES;
-        _showCornerFrost = [d objectForKey:@"snow_showCornerFrost"] ? [d boolForKey:@"snow_showCornerFrost"] : YES;
+        _showTree = [d objectForKey:@"snow_showTree"] ? [d boolForKey:@"snow_showTree"] : NO;
+        _showCornerFrost = [d objectForKey:@"snow_showCornerFrost"] ? [d boolForKey:@"snow_showCornerFrost"] : NO;
 
         _garlandPreset = [d objectForKey:@"snow_garlandPreset"] ? (GarlandPreset)[d integerForKey:@"snow_garlandPreset"] : GarlandPresetTopBar;
-        _garlandPattern = [d objectForKey:@"snow_garlandPattern"] ? (GarlandPattern)[d integerForKey:@"snow_garlandPattern"] : GarlandPatternTwinkle;
-        _garlandPalette = [d objectForKey:@"snow_garlandPalette"] ? (GarlandPalette)[d integerForKey:@"snow_garlandPalette"] : GarlandPaletteClassic;
+        _garlandPattern = [d objectForKey:@"snow_garlandPattern"] ? (GarlandPattern)[d integerForKey:@"snow_garlandPattern"] : GarlandPatternSteady;
+        _garlandPalette = [d objectForKey:@"snow_garlandPalette"] ? (GarlandPalette)[d integerForKey:@"snow_garlandPalette"] : GarlandPaletteWarmGold;
         _garlandSag = [d objectForKey:@"snow_garlandSag"] ? [d doubleForKey:@"snow_garlandSag"] : 1.25;
-        _garlandSpeed = [d objectForKey:@"snow_garlandSpeed"] ? [d doubleForKey:@"snow_garlandSpeed"] : 1.0;
-        _garlandBrightness = [d objectForKey:@"snow_garlandBrightness"] ? [d doubleForKey:@"snow_garlandBrightness"] : 1.0;
-        _garlandBulbSize = [d objectForKey:@"snow_garlandBulbSize"] ? [d doubleForKey:@"snow_garlandBulbSize"] : 1.0;
+        _garlandSpeed = [d objectForKey:@"snow_garlandSpeed"] ? [d doubleForKey:@"snow_garlandSpeed"] : 0.8;
+        _garlandBrightness = [d objectForKey:@"snow_garlandBrightness"] ? [d doubleForKey:@"snow_garlandBrightness"] : 0.82;
+        _garlandBulbSize = [d objectForKey:@"snow_garlandBulbSize"] ? [d doubleForKey:@"snow_garlandBulbSize"] : 0.95;
         _garlandCustomR = [d objectForKey:@"snow_garlandCustomR"] ? [d doubleForKey:@"snow_garlandCustomR"] : 1.0;
         _garlandCustomG = [d objectForKey:@"snow_garlandCustomG"] ? [d doubleForKey:@"snow_garlandCustomG"] : 0.72;
         _garlandCustomB = [d objectForKey:@"snow_garlandCustomB"] ? [d doubleForKey:@"snow_garlandCustomB"] : 0.34;
@@ -53,23 +53,7 @@
 }
 
 - (void)resetToCleanSnow {
-    _isEnabled = YES;
-    _showSnow = YES;
-    _intensity = 240.0;
-    _flakeSize = 1.0;
-    _wind = 0.14;
-    _maxDriftHeight = 46.0;
-    _accumulateOnWindows = YES;
-    _accumulateOnBottom = YES;
-    _showTree = NO;
-    _showCat = NO;
-    _garlandPreset = GarlandPresetOff;
-    _garlandSag = 1.25;
-    _garlandSpeed = 1.0;
-    _garlandBrightness = 1.0;
-    _garlandBulbSize = 1.0;
-    _showCornerFrost = NO;
-    _catLaserActive = NO;
+    [self applyPreset:0];
     _showSquidward = NO;
     _catCoat = CatCoatBengal;
     _catHat = CatHatNone;
@@ -81,7 +65,7 @@
 
 - (void)applyPreset:(NSInteger)presetIndex {
     if (presetIndex == 0) {
-        // Focus — calm minimal snow + warm non-blinking top lights (0 Hz static layer!)
+        // Focus — calm minimal snow + warm non-blinking top lights + Silver Bengal cat!
         _isEnabled = YES;
         _showSnow = YES;
         _intensity = 75.0;
@@ -91,7 +75,7 @@
         _accumulateOnWindows = YES;
         _accumulateOnBottom = YES;
         _showTree = NO;
-        _showCat = NO;
+        _showCat = YES;
         _garlandPreset = GarlandPresetTopBar;
         _garlandPattern = GarlandPatternSteady;
         _garlandPalette = GarlandPaletteWarmGold;
