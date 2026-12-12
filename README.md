@@ -1,10 +1,10 @@
-# ✨ Solstice for Mac (v1.0.2 — Winter Edition)
+# ✨ Solstice for Mac (v1.0.3 — Winter Edition)
 
-A lightweight, free, native macOS seasonal atmosphere overlay written in Objective-C (`Cocoa` + `Metal` + `CoreGraphics` + `AVFoundation`). Starting with **Winter Edition**: enjoy hardware-accelerated falling snow across all displays, opaque wind-sculpted snowdrifts on open windows and the Dock, realistic fractured avalanche shake-off physics, elastic grab-and-stretch string lights with custom colors & blink modes, a realistic Christmas tree, a Dock-aware desktop cat, winter mini-games, and built-in procedural ambient soundscapes — all in a ~305 KB Universal binary with zero external dependencies.
+A lightweight, free, native macOS seasonal atmosphere overlay written in Objective-C (`Cocoa` + `Metal` + `CoreGraphics` + `AVFoundation`). Starting with **Winter Edition**: enjoy hardware-accelerated falling snow across all displays, opaque wind-sculpted snowdrifts on open windows and the Dock, realistic fractured avalanche shake-off physics, elastic grab-and-stretch string lights with custom colors & blink modes, a realistic Christmas tree, a Dock-aware desktop cat, winter mini-games, and built-in procedural ambient soundscapes — all in a ~315 KB Universal binary with zero external dependencies.
 
 ---
 
-## ✨ Features (v1.0.2 — Winter)
+## ✨ Features (v1.0.3 — Winter)
 
 - **⚡ Metal GPU Snow & ProMotion Sync** — instanced GPU particle rendering (`CAMetalLayer`) with smooth continuous rotation, `CADisplayLink` vsync pacing, split static/dynamic dirty-rect layers, adaptive FPS on passive external monitors, and true 0% idle GPU/CPU when snowfall is off (`No Snow`) or lights are `Steady`. Requires **no Screen Recording or Accessibility permissions**.
 - **❄️ Realistic Snow & Multi-Shape Avalanche Physics** — 3 ambient flake types (6-pointed rotating crystals, fluffy tufts, soft bokeh) plus 6 distinct irregular broken-snow slab/chunk shapes that peel off shaken windows, cascade onto lower windows & the screen bottom, and shatter into splinters on impact.
@@ -22,7 +22,7 @@ A lightweight, free, native macOS seasonal atmosphere overlay written in Objecti
 
 Click the **❄️** icon in the macOS menu bar:
 
-- **Main**: Master kill-switch, Theme presets (`Only Snow`, `No Snow`, `Focus`, `Xmas`, `Blizzard`), Ambient Soundscape (`Off`, `🔥 Hearth`, `🌌 Cosmic`, `🎵 Chimes` + Volume), quick play & actions (`🚜 Plow Snow`, `⛄️ Snowman`, `🎯 Snowballs`, `🌪️ Tornado`, `🌬️ Shake All`, `↩️ Reset`), plus quick `🐱 Cat`, `🎄 Tree`, and `💡 Lights` toggles.
+- **Main**: Master kill-switch, curated Theme Presets (`Focus`, `Cozy`, `Aurora`, `Blizzard`), Ambient Soundscape (`Off`, `🔥 Hearth`, `🌌 Cosmic`, `🎵 Chimes` + Volume), quick play & actions (`🚜 Plow Snow`, `⛄️ Snowman`, `🎯 Snowballs`, `🌪️ Tornado`, `🌬️ Shake All`, `↩️ Reset`), plus a 4-way quick toggle row (`❄️ Snow`, `🐱 Cat`, `🎄 Tree`, `💡 Lights`).
 - **Snow**: Intensity (`0–1000`), flake size, wind, max drift height (up to `140px`), window/bottom drifts, cursor brush, and corner frost.
 - **Lights**: Garland layout presets, 6 blink styles, 8 color palettes + custom color picker, blink speed, brightness & glow, bulb size, droop/sag, plus **`✋ Stretch / Hang`** and **`↩️ Reset Lights`**.
 - **Cat**: Toggle cat, coat color (`Ginger`, `Tuxedo`, `Snow`, `Gray`), scarf color, behavior (`Auto`, `Follow`, `Bottom`, `Sleep`), **Laser Pointer**, and **Drop Treat**.
@@ -36,7 +36,7 @@ Click the **❄️** icon in the macOS menu bar:
 
 Works natively on **Apple Silicon (M1 / M2 / M3 / M4)** and **Intel Macs** (Universal Binary).
 
-1. Download **`Solstice-macOS-universal.zip`** from the [v1.0.2 Release Page](https://github.com/DmitryLitvinenko/Solstice/releases/tag/v1.0.2).
+1. Download **`Solstice-macOS-universal.zip`** from the [v1.0.3 Release Page](https://github.com/DmitryLitvinenko/Solstice/releases/tag/v1.0.3).
 2. Double-click the `.zip` file to unpack **`Solstice.app`**.
 3. Drag **`Solstice.app`** into your **`/Applications`** folder.
 4. Launch **`Solstice.app`** — a **❄️** icon will appear in your top menu bar.
