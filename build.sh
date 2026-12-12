@@ -19,6 +19,7 @@ COMMON_FLAGS=(
     -framework Cocoa
     -framework QuartzCore
     -framework CoreGraphics
+    -framework Metal
     -framework ServiceManagement
     -framework AVFoundation
 )

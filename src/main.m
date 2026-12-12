@@ -18,12 +18,15 @@
 
 @interface ScreenOverlay : NSObject
 @property (nonatomic, strong) NSScreen *screen;
+@property (nonatomic, assign) BOOL isPrimary;
 @property (nonatomic, strong) OverlayWindow *window;
 @property (nonatomic, strong) SnowOverlayView *view;
 @property (nonatomic, strong) SnowPhysics *physics;
 @property (nonatomic, strong) WinterScene *scene;
 @property (nonatomic, strong) WindowTracker *tracker;
 @property (nonatomic, strong) NSArray<TrackedWindow *> *lastTracked;
+@property (nonatomic, assign) CFTimeInterval pendingDt;
+@property (nonatomic, assign) NSInteger passiveCounter;
 - (instancetype)initWithScreen:(NSScreen *)screen isPrimary:(BOOL)isPrimary;
 - (void)setInteractionMode:(OverlayInteractionMode)mode;
 - (void)close;
@@ -35,6 +38,7 @@
     self = [super init];
     if (self) {
         _screen = screen;
+        _isPrimary = isPrimary;
         _tracker = [[WindowTracker alloc] init];
         _physics = [[SnowPhysics alloc] initWithBounds:screen.frame.size];
         _scene = [[WinterScene alloc] initWithBounds:screen.frame.size isPrimary:isPrimary];
@@ -90,11 +94,50 @@
     NSStatusItem *_statusItem;
     NSPopover *_popover;
     NSMutableArray<ScreenOverlay *> *_overlays;
-    NSTimer *_timer;
+    NSTimer *_fallbackTimer;
+    id _displayLink; // CADisplayLink on macOS 14+ (vsync-locked, zero ProMotion jitter!)
     CFTimeInterval _lastFrameTime;
     NSInteger _frameCount;
     OverlayInteractionMode _currentMode;
     id _globalClickMonitor;
+}
+
+- (void)startFrameLoop {
+    [self stopFrameLoop];
+    _lastFrameTime = CACurrentMediaTime();
+
+    if (@available(macOS 14.0, *)) {
+        NSScreen *primary = [NSScreen screens].firstObject;
+        CADisplayLink *link = primary
+            ? [primary displayLinkWithTarget:self selector:@selector(displayLinkTick:)]
+            : nil;
+        if (link) {
+            link.preferredFrameRateRange = CAFrameRateRangeMake(30.0f, 60.0f, 60.0f);
+            [link addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+            _displayLink = link;
+            return;
+        }
+    }
+
+    _fallbackTimer = [NSTimer timerWithTimeInterval:(1.0 / 60.0)
+                                             target:self
+                                           selector:@selector(timerTick:)
+                                           userInfo:nil
+                                            repeats:YES];
+    [[NSRunLoop mainRunLoop] addTimer:_fallbackTimer forMode:NSRunLoopCommonModes];
+}
+
+- (void)stopFrameLoop {
+    if (_displayLink) {
+        if (@available(macOS 14.0, *)) {
+            [(CADisplayLink *)_displayLink invalidate];
+        }
+        _displayLink = nil;
+    }
+    if (_fallbackTimer) {
+        [_fallbackTimer invalidate];
+        _fallbackTimer = nil;
+    }
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
@@ -114,13 +157,7 @@
                                                  name:NSApplicationDidChangeScreenParametersNotification
                                                object:nil];
 
-    _lastFrameTime = CACurrentMediaTime();
-    _timer = [NSTimer timerWithTimeInterval:(1.0 / 60.0)
-                                     target:self
-                                   selector:@selector(tick:)
-                                   userInfo:nil
-                                    repeats:YES];
-    [[NSRunLoop mainRunLoop] addTimer:_timer forMode:NSRunLoopCommonModes];
+    [self startFrameLoop];
 }
 
 - (void)applicationWillTerminate:(NSNotification *)notification {
@@ -128,7 +165,7 @@
         [NSEvent removeMonitor:_globalClickMonitor];
         _globalClickMonitor = nil;
     }
-    [_timer invalidate];
+    [self stopFrameLoop];
     [[WinterAudioEngine shared] stop];
     for (ScreenOverlay *ov in _overlays) {
         [ov close];
@@ -263,6 +300,7 @@
 - (void)clearCustomGarlands {
     for (ScreenOverlay *ov in _overlays) {
         [ov.scene clearCustomGarlands];
+        [ov.view invalidateStaticLayer];
     }
 }
 
@@ -306,6 +344,7 @@
     for (ScreenOverlay *ov in _overlays) {
         [ov.window setFrame:ov.screen.frame display:YES];
         [ov.window orderFrontRegardless];
+        [ov.view invalidateStaticLayer];
     }
 }
 
@@ -368,6 +407,7 @@
 
 - (void)screensChanged:(NSNotification *)note {
     [self rebuildOverlays];
+    [self startFrameLoop];
 }
 
 - (void)rebuildOverlays {
@@ -419,9 +459,18 @@
     }
 }
 
-- (void)tick:(NSTimer *)timer {
+- (void)displayLinkTick:(id)link API_AVAILABLE(macos(14.0)) {
+    [self stepFrame];
+}
+
+- (void)timerTick:(NSTimer *)timer {
+    [self stepFrame];
+}
+
+- (void)stepFrame {
     CFTimeInterval now = CACurrentMediaTime();
     CGFloat dt = (CGFloat)(now - _lastFrameTime);
+    if (dt < 0.001) return;
     _lastFrameTime = now;
     _frameCount++;
 
@@ -449,6 +498,7 @@
         if (!ov.window.isVisible) {
             [ov.window setFrame:ov.screen.frame display:YES];
             [ov.window orderFrontRegardless];
+            [ov.view invalidateStaticLayer];
         }
     }
 
@@ -486,14 +536,43 @@
         CGRect expanded = CGRectInset(CGRectMake(0, 0, screen.frame.size.width, screen.frame.size.height), -50, -50);
         BOOL hasMouse = CGRectContainsPoint(expanded, localMouse);
 
-        [ov.physics stepWithDeltaTime:dt mouseLocal:localMouse hasMouse:hasMouse settings:settings];
-        [ov.scene stepWithDeltaTime:dt
+        // Adaptive FPS for passive secondary/external monitors:
+        // Runs at full 60 Hz whenever cursor/windows/clumps/plows/effects are active on that screen,
+        // and smoothly steps at 30 Hz when passive (cuts external 2560x1440 load in half!).
+        CGFloat stepDt = dt;
+        if (!ov.isPrimary) {
+            BOOL screenActive = (hasMouse ||
+                                 ov.physics.clumpCount > 0 ||
+                                 ov.physics.urgentStaticDirty ||
+                                 ov.scene.plows.count > 0 ||
+                                 ov.scene.tornado.active ||
+                                 ov.scene.explosionProgress > 0.0 ||
+                                 ov.scene.thrownBalls.count > 0 ||
+                                 ov.scene.patricks.count > 0 ||
+                                 ov.view.interactionMode != OverlayModeNone);
+            if (!screenActive) {
+                ov.pendingDt += dt;
+                ov.passiveCounter++;
+                if ((ov.passiveCounter & 1) != 0) {
+                    continue;
+                }
+                stepDt = (CGFloat)ov.pendingDt;
+                ov.pendingDt = 0.0;
+            } else {
+                stepDt = (CGFloat)(dt + ov.pendingDt);
+                ov.pendingDt = 0.0;
+                ov.passiveCounter = 0;
+            }
+        }
+
+        [ov.physics stepWithDeltaTime:stepDt mouseLocal:localMouse hasMouse:hasMouse settings:settings];
+        [ov.scene stepWithDeltaTime:stepDt
                             physics:ov.physics
                             tracked:ov.lastTracked
                          mouseLocal:localMouse
                            hasMouse:hasMouse
                            settings:settings];
-        ov.view.needsDisplay = YES;
+        [ov.view renderFrameAtTime:now];
     }
 }
 

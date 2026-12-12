@@ -62,11 +62,15 @@ typedef struct {
 @property (nonatomic, assign) CGSize bounds;
 @property (nonatomic, assign, readonly) SnowFlake *flakes;
 @property (nonatomic, assign, readonly) NSInteger flakeCount;
+@property (nonatomic, assign, readonly) NSInteger clumpCount;
+@property (nonatomic, assign, readonly) uint64_t driftVersion;
+@property (nonatomic, assign, readonly) BOOL urgentStaticDirty;
 @property (nonatomic, strong, readonly) NSMutableDictionary<NSNumber *, SnowDrift *> *windowDrifts;
 @property (nonatomic, strong, readonly) SnowDrift *bottomDrift;
 @property (nonatomic, strong, readonly) NSArray<NSNumber *> *orderedWindowIDs;
 
 - (instancetype)initWithBounds:(CGSize)bounds;
+- (void)consumeUrgentStaticDirty;
 - (void)updateWindows:(NSArray<TrackedWindow *> *)tracked
        disappearedIDs:(NSArray<NSNumber *> *)disappearedIDs
              settings:(SnowSettings *)settings;

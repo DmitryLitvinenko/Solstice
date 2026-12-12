@@ -342,6 +342,8 @@ static CGFloat smoothNoise1D(CGFloat x, uint32_t seed) {
     CGPoint _lastMouse;
     BOOL _hasLastMouse;
     NSInteger _relaxCounter;
+    uint64_t _driftVersion;
+    BOOL _urgentStaticDirty;
 }
 
 static const NSInteger kMaxClumps = 900;
@@ -373,6 +375,10 @@ static const NSInteger kMaxClumps = 900;
 
 - (SnowFlake *)flakes { return _flakes; }
 - (NSInteger)flakeCount { return _flakeCount; }
+- (NSInteger)clumpCount { return _clumpCount; }
+- (uint64_t)driftVersion { return _driftVersion; }
+- (BOOL)urgentStaticDirty { return _urgentStaticDirty; }
+- (void)consumeUrgentStaticDirty { _urgentStaticDirty = NO; }
 
 - (void)appendFlake:(SnowFlake)f {
     if (f.isClump && _clumpCount >= kMaxClumps) return;
@@ -438,6 +444,8 @@ static const NSInteger kMaxClumps = 900;
         if (drift) {
             [drift shedFraction:1.0 velocity:CGVectorMake(0, 0) windowID:0 onClump:addClump];
             [_windowDrifts removeObjectForKey:idNum];
+            _driftVersion++;
+            _urgentStaticDirty = YES;
         }
     }
 
@@ -447,25 +455,51 @@ static const NSInteger kMaxClumps = 900;
                 [drift shedFraction:1.0 velocity:CGVectorMake(0, 0) windowID:0 onClump:addClump];
             }
             [_windowDrifts removeAllObjects];
+            _driftVersion++;
+            _urgentStaticDirty = YES;
         }
         _orderedWindowIDs = @[];
         return;
     }
 
     NSMutableArray<NSNumber *> *ordered = [NSMutableArray arrayWithCapacity:tracked.count];
-    for (TrackedWindow *win in tracked) {
+    BOOL orderChanged = (tracked.count != _orderedWindowIDs.count);
+    for (NSUInteger idx = 0; idx < tracked.count; idx++) {
+        TrackedWindow *win = tracked[idx];
         NSNumber *idNum = @(win.windowID);
         [ordered addObject:idNum];
+        if (!orderChanged && ![_orderedWindowIDs[idx] isEqualToNumber:idNum]) {
+            orderChanged = YES;
+        }
 
         SnowDrift *drift = _windowDrifts[idNum];
         if (drift) {
             CGFloat newWidth = MAX(8.0, win.rect.size.width);
+            BOOL moved = (fabs(drift.originX - win.rect.origin.x) > 0.5 ||
+                          fabs(drift.baseY - win.rect.origin.y) > 0.5 ||
+                          fabs(drift.width - newWidth) > 0.5 ||
+                          drift.visibleSpans.count != win.visibleTopSpans.count);
+            if (!moved && drift.visibleSpans.count > 0) {
+                for (NSUInteger s = 0; s < drift.visibleSpans.count; s++) {
+                    HorizontalSpan a, b;
+                    [drift.visibleSpans[s] getValue:&a];
+                    [win.visibleTopSpans[s] getValue:&b];
+                    if (fabs(a.startX - b.startX) > 0.5 || fabs(a.endX - b.endX) > 0.5) {
+                        moved = YES;
+                        break;
+                    }
+                }
+            }
             NSInteger newBins = MAX(2, (NSInteger)ceil(newWidth / drift.binWidth) + 1);
             [drift resizeBinsTo:newBins onDropped:addClump];
             drift.originX = win.rect.origin.x;
             drift.baseY = win.rect.origin.y;
             drift.width = newWidth;
             drift.visibleSpans = win.visibleTopSpans;
+            if (moved) {
+                _driftVersion++;
+                _urgentStaticDirty = YES;
+            }
         } else {
             drift = [[SnowDrift alloc] initWithOriginX:win.rect.origin.x
                                                  baseY:win.rect.origin.y
@@ -473,6 +507,8 @@ static const NSInteger kMaxClumps = 900;
                                           visibleSpans:win.visibleTopSpans
                                          isWindowDrift:YES];
             _windowDrifts[idNum] = drift;
+            _driftVersion++;
+            _urgentStaticDirty = YES;
         }
 
         if (win.shakeImpulse > 0.10 && [drift maxCurrentHeight] > 0.4) {
@@ -482,7 +518,13 @@ static const NSInteger kMaxClumps = 900;
                 fraction = 1.0;
             }
             [drift shedFraction:fraction velocity:win.velocity windowID:win.windowID onClump:addClump];
+            _driftVersion++;
+            _urgentStaticDirty = YES;
         }
+    }
+    if (orderChanged) {
+        _driftVersion++;
+        _urgentStaticDirty = YES;
     }
     _orderedWindowIDs = ordered;
 }
@@ -498,6 +540,8 @@ static const NSInteger kMaxClumps = 900;
         [drift shedFraction:1.0 velocity:CGVectorMake(randRange(-80, 80), -60) windowID:idNum.integerValue onClump:addClump];
     }
     [_bottomDrift shedFraction:1.0 velocity:CGVectorMake(0, -160) windowID:0 onClump:addClump];
+    _driftVersion++;
+    _urgentStaticDirty = YES;
 }
 
 - (void)clearAllSnow {
@@ -512,6 +556,8 @@ static const NSInteger kMaxClumps = 900;
         }
         i--;
     }
+    _driftVersion++;
+    _urgentStaticDirty = YES;
 }
 
 - (void)spawnClumpAt:(CGPoint)pos velocity:(CGVector)vel size:(CGFloat)size ignoreWindowID:(NSInteger)winID {
@@ -546,6 +592,10 @@ static const NSInteger kMaxClumps = 900;
             }
         }
     }
+    if (clearedTotal > 0.0) {
+        _driftVersion++;
+        _urgentStaticDirty = YES;
+    }
     return clearedTotal;
 }
 
@@ -575,6 +625,10 @@ static const NSInteger kMaxClumps = 900;
                 totalScooped += take;
             }
         }
+    }
+    if (totalScooped > 0.0) {
+        _driftVersion++;
+        _urgentStaticDirty = YES;
     }
     return totalScooped;
 }
@@ -610,6 +664,8 @@ static const NSInteger kMaxClumps = 900;
             if (h > 0.5) {
                 CGFloat suck = MIN(h, 68.0 * dt);
                 heights[i] = (h - suck < 1.0) ? 0.0 : (h - suck);
+                _driftVersion++;
+                _urgentStaticDirty = YES;
                 if (randUnit() < 0.48) {
                     CGFloat bx = drift.originX + (CGFloat)i * drift.binWidth;
                     CGFloat side = (bx < tx ? -1.0 : 1.0);
@@ -670,6 +726,8 @@ static const NSInteger kMaxClumps = 900;
         CGFloat add = localMax * randRange(0.55, 0.90);
         bHeights[i] = MIN(localMax, MAX(bHeights[i] + add * 0.55, add));
     }
+    _driftVersion++;
+    _urgentStaticDirty = YES;
 }
 
 - (void)stepWithDeltaTime:(CGFloat)dt
@@ -716,14 +774,19 @@ static const NSInteger kMaxClumps = 900;
             void (^addClump)(SnowFlake) = ^(SnowFlake c) {
                 [weakSelf appendFlake:c];
             };
+            CGFloat brushed = 0.0;
             for (NSNumber *idNum in _orderedWindowIDs) {
                 SnowDrift *drift = _windowDrifts[idNum];
                 if (drift) {
-                    [drift brushAtCursor:mouseLocal cursorVelocity:cursorVel brushRadius:34.0 windowID:idNum.integerValue onClump:addClump];
+                    brushed += [drift brushAtCursor:mouseLocal cursorVelocity:cursorVel brushRadius:34.0 windowID:idNum.integerValue onClump:addClump];
                 }
             }
             if (settings.accumulateOnBottom) {
-                [_bottomDrift brushAtCursor:mouseLocal cursorVelocity:cursorVel brushRadius:40.0 windowID:0 onClump:addClump];
+                brushed += [_bottomDrift brushAtCursor:mouseLocal cursorVelocity:cursorVel brushRadius:40.0 windowID:0 onClump:addClump];
+            }
+            if (brushed > 0.0) {
+                _driftVersion++;
+                _urgentStaticDirty = YES;
             }
         }
     } else {
@@ -856,6 +919,7 @@ static const NSInteger kMaxClumps = 900;
                             if (f.isClump || randUnit() < stickChance) {
                                 CGFloat amt = (f.kind == FlakeKindSnowball) ? (f.radius * 1.45) : (f.isClump ? MIN(7.0, f.radius * 1.2) : (f.radius * 0.52));
                                 [drift addSnowAtScreenX:f.x amount:amt maxHeight:maxDrift];
+                                _driftVersion++;
                                 // Heavy falling snow slabs shatter on impact into smaller irregular chunks & powder!
                                 if (f.kind == FlakeKindSnowball || (f.kind == FlakeKindClod && f.radius >= 8.5)) {
                                     for (int sp = 0; sp < 4; sp++) {
@@ -883,6 +947,7 @@ static const NSInteger kMaxClumps = 900;
             if (f.y >= surfaceY) {
                 CGFloat amt = (f.kind == FlakeKindSnowball) ? (f.radius * 1.6) : (f.isClump ? MIN(7.5, f.radius * 1.3) : (f.radius * 0.55));
                 [_bottomDrift addSnowAtScreenX:f.x amount:amt maxHeight:maxDrift * 1.45];
+                _driftVersion++;
                 if (f.kind == FlakeKindSnowball || (f.kind == FlakeKindClod && f.radius >= 8.5)) {
                     for (int sp = 0; sp < 4; sp++) {
                         CGFloat svx = randRange(-85.0, 85.0);
