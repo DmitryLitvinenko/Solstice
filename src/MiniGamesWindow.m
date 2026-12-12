@@ -349,12 +349,12 @@ typedef struct {
         CGContextFillEllipseInRect(ctx, CGRectMake(hx + 3.3, hy - 1.9, 1.7, 2.2));
     }
 
-    // Pink nose & crisp high-contrast whiskers on both cheeks!
+    // Pink nose & crisp white whiskers on both cheeks!
     CGContextSetRGBFillColor(ctx, 0.84, 0.54, 0.58, 1.0);
     CGContextFillEllipseInRect(ctx, CGRectMake(hx + 0.2, hy + 0.7, 2.6, 2.0));
 
-    CGContextSetRGBStrokeColor(ctx, 0.12, 0.14, 0.18, 0.95);
-    CGContextSetLineWidth(ctx, 1.15);
+    CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.96);
+    CGContextSetLineWidth(ctx, 1.2);
     CGContextSetLineCap(ctx, kCGLineCapRound);
     // Front whiskers
     CGContextMoveToPoint(ctx, hx + 4.8, hy + 0.9); CGContextAddLineToPoint(ctx, hx + 12.5, hy - 0.6);

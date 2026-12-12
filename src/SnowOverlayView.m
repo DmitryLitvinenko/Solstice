@@ -1925,13 +1925,8 @@
     CGContextSetRGBFillColor(ctx, isBengal ? 0.82 : 0.96, isBengal ? 0.54 : 0.56, isBengal ? 0.58 : 0.62, 1.0);
     CGContextFillEllipseInRect(ctx, CGRectMake(headX + 0.4, headY + 0.8, 2.8, 2.2));
 
-    // Crisp, high-contrast cat whiskers on BOTH cheeks (3 per side, readable on snow & dark windows!)
-    BOOL lightWhiskers = (settings.catCoat == CatCoatTuxedo);
-    if (lightWhiskers) {
-        CGContextSetRGBStrokeColor(ctx, 0.96, 0.98, 1.0, 0.95);
-    } else {
-        CGContextSetRGBStrokeColor(ctx, 0.14, 0.16, 0.20, 0.92);
-    }
+    // Crisp white cat whiskers on BOTH cheeks (3 per side)
+    CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.96);
     CGContextSetLineWidth(ctx, 1.25);
     CGContextSetLineCap(ctx, kCGLineCapRound);
     // Front (right) cheek whiskers
