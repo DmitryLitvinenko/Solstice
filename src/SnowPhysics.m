@@ -227,24 +227,24 @@ static CGFloat smoothNoise1D(CGFloat x, uint32_t seed) {
             } else {
                 _heights[i] = remaining;
             }
-            if (clumpBlock && removed > 0.9) {
-                // Realistic snow shear: mix of heavier tumbling chunks + light floating powder!
-                NSInteger layers = MAX(1, MIN(5, (NSInteger)ceil(removed / 12.0)));
-                if (layers == 1 && removed < 4.0 && (i & 1) != 0) continue;
+            if (clumpBlock && removed > 0.5) {
+                // Always spawn visible snow for every shed bin so snow NEVER vanishes!
+                NSInteger layers = MAX(1, MIN(5, (NSInteger)ceil(removed / 10.0)));
                 for (NSInteger L = 0; L < layers; L++) {
                     CGFloat fracY = ((CGFloat)L + randUnit()) / (CGFloat)layers;
                     CGFloat y = _baseY - (remaining + removed * fracY);
                     CGFloat x = _originX + (CGFloat)i * _binWidth + randRange(-2.5, 2.5);
-                    BOOL isPowder = (randUnit() < 0.55);
+                    BOOL isPowder = (L > 0 && randUnit() < 0.45);
                     CGFloat r = isPowder
-                        ? randRange(1.5, 2.9)
-                        : MIN(6.8, 3.2 + MIN(removed, 24.0) * 0.14 + randRange(-0.4, 0.8));
-                    // Coherent momentum along window motion + gentle natural downward shear (not popcorn!)
-                    CGFloat spread = isPowder ? 48.0 : 28.0;
-                    CGFloat vx = vel.dx * (isPowder ? 0.18 : 0.28) + randRange(-spread, spread);
-                    CGFloat vy = vel.dy * 0.12 + (isPowder ? randRange(-28.0, 22.0) : randRange(-10.0, 38.0));
+                        ? randRange(1.8, 3.0)
+                        : MIN(6.8, 3.2 + MIN(removed, 24.0) * 0.14 + randRange(-0.3, 0.7));
+                    // Clamp sideways momentum so snow cascades DOWN onto lower windows & screen bottom
+                    CGFloat baseVx = MAX(-115.0, MIN(115.0, vel.dx * 0.13));
+                    CGFloat spread = isPowder ? 36.0 : 22.0;
+                    CGFloat vx = baseVx + randRange(-spread, spread);
+                    CGFloat vy = MAX(-25.0, MIN(90.0, vel.dy * 0.10)) + randRange(12.0, 55.0);
                     SnowFlake c = makeClump(x, y, vx, vy, r, winID);
-                    if (isPowder) c.alpha = randRange(0.45, 0.78);
+                    if (isPowder) c.alpha = randRange(0.55, 0.85);
                     clumpBlock(c);
                 }
             }
@@ -427,11 +427,10 @@ static const NSInteger kMaxClumps = 2200;
             _windowDrifts[idNum] = drift;
         }
 
-        if (win.shakeImpulse > 0.06 && [drift maxCurrentHeight] > 0.4) {
-            // Progressive avalanche: deep drifts shear off in dramatic waves as you shake!
-            CGFloat depthFactor = ([drift maxCurrentHeight] > 35.0) ? 0.55 : 0.85;
-            CGFloat fraction = MIN(1.0, (0.22 + win.shakeImpulse * 0.78) * depthFactor);
-            if (win.shakeImpulse > 0.85 && [drift maxCurrentHeight] <= 40.0) {
+        if (win.shakeImpulse > 0.10 && [drift maxCurrentHeight] > 0.4) {
+            // Smooth cascading avalanche off shaken windows onto lower windows & screen bottom
+            CGFloat fraction = MIN(0.72, 0.22 + win.shakeImpulse * 0.52);
+            if ([drift maxCurrentHeight] <= 8.0 && win.shakeImpulse > 0.55) {
                 fraction = 1.0;
             }
             [drift shedFraction:fraction velocity:win.velocity windowID:win.windowID onClump:addClump];
@@ -694,6 +693,7 @@ static const NSInteger kMaxClumps = 2200;
     NSInteger i = _flakeCount - 1;
     while (i >= 0) {
         SnowFlake f = _flakes[i];
+        CGFloat prevY = f.y;
 
         if (f.ignoreTimer > 0.0) {
             f.ignoreTimer = MAX(0.0, f.ignoreTimer - clampedDt);
@@ -755,12 +755,13 @@ static const NSInteger kMaxClumps = 2200;
                 if (f.x >= drift.originX + 4.0 && f.x <= drift.originX + drift.width - 4.0) {
                     CGFloat currentH = [drift heightAtScreenX:f.x];
                     CGFloat surfaceY = drift.baseY - currentH;
-                    if (f.y >= surfaceY - 1.0 && f.y <= drift.baseY + 8.0) {
+                    // Swept vertical check so fast-falling shaken snow clumps NEVER tunnel through lower windows!
+                    BOOL crossedSurface = (prevY <= drift.baseY + 4.0 && f.y >= surfaceY - 1.5 && f.y <= drift.baseY + 22.0);
+                    if (crossedSurface) {
                         if ([drift isVisibleAtScreenX:f.x]) {
-                            // If a maximized window sits right under the menu bar, let most flakes pass by so the screen stays snowy!
                             CGFloat stickChance = (drift.baseY < 75.0) ? 0.16 : 0.48;
                             if (f.isClump || randUnit() < stickChance) {
-                                CGFloat amt = f.isClump ? MIN(4.2, f.radius * 0.72) : (f.radius * 0.52);
+                                CGFloat amt = f.isClump ? MIN(6.5, f.radius * 1.15) : (f.radius * 0.52);
                                 [drift addSnowAtScreenX:f.x amount:amt maxHeight:maxDrift];
                                 landed = YES;
                                 break;
@@ -778,7 +779,7 @@ static const NSInteger kMaxClumps = 2200;
             CGFloat currentH = [_bottomDrift heightAtScreenX:f.x];
             CGFloat surfaceY = _bottomDrift.baseY - currentH;
             if (f.y >= surfaceY) {
-                CGFloat amt = f.isClump ? MIN(4.5, f.radius * 0.75) : (f.radius * 0.55);
+                CGFloat amt = f.isClump ? MIN(7.0, f.radius * 1.25) : (f.radius * 0.55);
                 [_bottomDrift addSnowAtScreenX:f.x amount:amt maxHeight:maxDrift * 1.45];
                 landed = YES;
             }

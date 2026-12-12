@@ -33,6 +33,10 @@ typedef NS_ENUM(NSInteger, CatState) {
 @property (nonatomic, assign) CGFloat jumpProgress;
 @property (nonatomic, assign) NSInteger jumpTargetWindowID;
 @property (nonatomic, assign) CGFloat jumpTargetOffsetX;
+// Cute speech/thought bubble above head
+@property (nonatomic, copy) NSString *bubbleText;
+@property (nonatomic, assign) CGFloat bubbleTimer;
+@property (nonatomic, assign) CGFloat ambientMoodTimer;
 @end
 
 @interface SnowPlow : NSObject

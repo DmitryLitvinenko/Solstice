@@ -976,6 +976,37 @@
     CGContextStrokePath(ctx);
 
     CGContextRestoreGState(ctx);
+
+    // Cute speech/thought cloud bubble above cat's head (unflipped!)
+    if (c.bubbleText.length > 0 && c.bubbleTimer > 0.0) {
+        CGFloat alpha = MIN(1.0, c.bubbleTimer * 2.2);
+        CGFloat bx = c.x + c.dir * 8.0;
+        CGFloat by = c.y - 54.0;
+        NSDictionary *attrs = @{
+            NSFontAttributeName: [NSFont systemFontOfSize:11 weight:NSFontWeightSemibold],
+            NSForegroundColorAttributeName: [NSColor colorWithCalibratedRed:0.14 green:0.16 blue:0.20 alpha:alpha]
+        };
+        NSSize sz = [c.bubbleText sizeWithAttributes:attrs];
+        CGFloat pw = sz.width + 14.0;
+        CGFloat ph = sz.height + 7.0;
+        CGRect pillRect = CGRectMake(bx - pw * 0.5, by - ph * 0.5, pw, ph);
+
+        NSBezierPath *cloud = [NSBezierPath bezierPathWithRoundedRect:pillRect xRadius:ph * 0.5 yRadius:ph * 0.5];
+        [[NSColor colorWithCalibratedWhite:1.0 alpha:0.92 * alpha] setFill];
+        [cloud fill];
+        [[NSColor colorWithCalibratedRed:0.74 green:0.82 blue:0.90 alpha:0.75 * alpha] setStroke];
+        cloud.lineWidth = 1.0;
+        [cloud stroke];
+
+        // Two tiny thought-bubble dots leading down to cat's head
+        NSBezierPath *dot1 = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(bx - 3.0, CGRectGetMaxY(pillRect) + 2.0, 4.5, 4.5)];
+        [[NSColor colorWithCalibratedWhite:1.0 alpha:0.90 * alpha] setFill];
+        [dot1 fill];
+        NSBezierPath *dot2 = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(bx - 1.5, CGRectGetMaxY(pillRect) + 7.5, 3.0, 3.0)];
+        [dot2 fill];
+
+        [c.bubbleText drawAtPoint:NSMakePoint(pillRect.origin.x + 7.0, pillRect.origin.y + 3.0) withAttributes:attrs];
+    }
 }
 
 #pragma mark - Snowplow Truck
@@ -985,18 +1016,6 @@
 
     CGContextTranslateCTM(ctx, p.x, p.baseY);
     CGContextScaleCTM(ctx, p.dir * 1.32, 1.32); // Bigger, bolder snowplow truck!
-
-    // Warm headlight beam
-    CGMutablePathRef beam = CGPathCreateMutable();
-    CGPathMoveToPoint(beam, NULL, 20, -13);
-    CGPathAddLineToPoint(beam, NULL, 74, -26);
-    CGPathAddLineToPoint(beam, NULL, 74, -1);
-    CGPathAddLineToPoint(beam, NULL, 20, -7);
-    CGPathCloseSubpath(beam);
-    CGContextSetRGBFillColor(ctx, 1.0, 0.94, 0.62, 0.24);
-    CGContextAddPath(ctx, beam);
-    CGContextFillPath(ctx);
-    CGPathRelease(beam);
 
     // Chrome exhaust stack behind cab
     CGContextSetRGBFillColor(ctx, 0.76, 0.80, 0.85, 1.0);

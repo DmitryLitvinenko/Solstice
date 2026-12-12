@@ -87,6 +87,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         _cat.stateTimer = 4.0;
         _cat.hopCooldown = 4.5;
         _cat.blinkTimer = 2.5;
+        _cat.ambientMoodTimer = 6.5;
 
         _plows = [NSMutableArray array];
         _snowmen = [NSMutableArray array];
@@ -239,7 +240,8 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         [[WinterAudioEngine shared] playCatMeow];
         [[WinterAudioEngine shared] playCatPurr];
         _catPurrCooldown = 3.0;
-        [self addPopup:@"❤️ Purr~" at:CGPointMake(_cat.x, _cat.y - 40.0)];
+        _cat.bubbleText = @"Meow~ ❤️";
+        _cat.bubbleTimer = 2.4;
         if (_cat.state != CatStateJumpingToLedge) {
             _cat.state = CatStatePouncing;
             _cat.vy = -135.0;
@@ -1431,10 +1433,12 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     CGFloat snowH = currentDrift ? [currentDrift heightAtScreenX:c.x] : 0.0;
     CGFloat surfaceY = groundY - MIN(16.0, snowH * 0.45);
 
-    // Sleep mode: curl up and snooze
+    // Sleep mode: curl up and snooze with Zzz bubble
     if (settings.catBehavior == CatBehaviorSleep && c.state != CatStatePouncing) {
         c.state = CatStateSitting;
         c.y = surfaceY;
+        c.bubbleText = @"Zzz...";
+        c.bubbleTimer = 0.5;
         return;
     }
 
@@ -1470,7 +1474,8 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         if (fabs(dx) < 18.0 && nearestTreat.landed) {
             [_treats removeObject:nearestTreat];
             [[WinterAudioEngine shared] playCatPurr];
-            [self addPopup:@"❤️ Purr!" at:CGPointMake(c.x, c.y - 34.0)];
+            c.bubbleText = @"Purr~ 🐟";
+            c.bubbleTimer = 2.6;
             c.state = CatStatePouncing;
             c.vy = -140.0;
             c.stateTimer = 0.6;
@@ -1535,6 +1540,36 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         return;
     }
 
+    // Update cat speech bubble & autonomous meow/purr/playful snowflake pounce!
+    if (c.bubbleTimer > 0.0) {
+        c.bubbleTimer = MAX(0.0, c.bubbleTimer - dt);
+        if (c.bubbleTimer == 0.0) c.bubbleText = nil;
+    }
+    c.ambientMoodTimer -= dt;
+    if (c.ambientMoodTimer <= 0.0 && c.state != CatStatePouncing && c.state != CatStateJumpingToLedge) {
+        c.ambientMoodTimer = wsRandRange(9.0, 17.0);
+        uint32_t mood = arc4random_uniform(3);
+        if (mood == 0) {
+            // Cute autonomous Meow~ cloud bubble + soft meow sound (if audio is on)
+            c.bubbleText = @"Meow~";
+            c.bubbleTimer = 2.3;
+            [[WinterAudioEngine shared] playCatMeow];
+        } else if (mood == 1) {
+            // Cozy Purr~ cloud bubble + purr sound (if audio is on)
+            c.bubbleText = @"Purr~ ❤️";
+            c.bubbleTimer = 2.6;
+            [[WinterAudioEngine shared] playCatPurr];
+        } else {
+            // Playful hop batting at falling snowflakes!
+            c.state = CatStatePouncing;
+            c.vy = -165.0;
+            c.stateTimer = 0.65;
+            c.bubbleText = @"❄️!";
+            c.bubbleTimer = 1.8;
+            [self burstSnowAt:CGPointMake(c.x + c.dir * 8.0, c.y - 6.0) count:7 physics:physics windowID:c.windowID];
+        }
+    }
+
     // Normal cursor awareness + gentle cursor petting triggers purring!
     _catPurrCooldown = MAX(0.0, _catPurrCooldown - dt);
     c.lookingAtCursor = NO;
@@ -1549,7 +1584,8 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
                 _catPetTimer = 0.0;
                 _catPurrCooldown = 3.8;
                 [[WinterAudioEngine shared] playCatPurr];
-                [self addPopup:@"❤️ Purr~" at:CGPointMake(c.x, c.y - 38.0)];
+                c.bubbleText = @"Purr~ ❤️";
+                c.bubbleTimer = 2.5;
             }
         } else {
             _catPetTimer = MAX(0.0, _catPetTimer - dt * 2.0);
