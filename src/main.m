@@ -431,6 +431,27 @@
     CGFloat mouseQuartzX = mouseCocoa.x;
     CGFloat mouseQuartzY = primaryHeight - mouseCocoa.y;
 
+    SnowSettings *settings = [SnowSettings shared];
+    if (!settings.isEnabled) {
+        if (_currentMode != OverlayModeNone) {
+            [self exitInteractionMode];
+        }
+        for (ScreenOverlay *ov in _overlays) {
+            if (ov.window.isVisible) {
+                [ov.window orderOut:nil];
+            }
+        }
+        return;
+    }
+
+    // Ensure overlays are visible when Master switch is ON
+    for (ScreenOverlay *ov in _overlays) {
+        if (!ov.window.isVisible) {
+            [ov.window setFrame:ov.screen.frame display:YES];
+            [ov.window orderFrontRegardless];
+        }
+    }
+
     // Poll WindowServer once every 3 frames (~20 Hz) and share across all screens!
     BOOL shouldPollWindows = ((_frameCount % 3) == 0);
     NSArray<NSDictionary *> *sharedWindowInfo = nil;
@@ -443,7 +464,6 @@
             sharedWindowInfo = (__bridge_transfer NSArray<NSDictionary *> *)rawList;
         }
     }
-    SnowSettings *settings = [SnowSettings shared];
 
     for (ScreenOverlay *ov in _overlays) {
         NSScreen *screen = ov.screen;

@@ -173,6 +173,7 @@
 
     CGContextClearRect(ctx, self.bounds);
     SnowSettings *settings = [SnowSettings shared];
+    if (!settings.isEnabled) return;
 
     // 0. Subtle corner frost vignette
     if (settings.showCornerFrost) {

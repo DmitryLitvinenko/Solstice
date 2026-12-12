@@ -615,6 +615,7 @@ static const CGFloat kContentWidth = 296.0;
     s.garlandSag = _sagSlider.doubleValue;
     s.showTree = (_treeCheck.state == NSControlStateValueOn);
     [s save];
+    [[WinterAudioEngine shared] applySettings:s];
     [self updateValueLabels];
 }
 

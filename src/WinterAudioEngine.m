@@ -389,7 +389,7 @@ static void triggerBell(SynthState *st, float freq, float amp, float pan) {
 }
 
 - (void)applySettings:(SnowSettings *)settings {
-    AudioMode mode = settings.audioMode;
+    AudioMode mode = settings.isEnabled ? settings.audioMode : AudioModeOff;
     float vol = (float)MAX(0.0, MIN(1.0, settings.audioVolume));
 
     atomic_store(&_state.targetMode, (int)mode);
