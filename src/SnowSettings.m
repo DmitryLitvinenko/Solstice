@@ -47,7 +47,7 @@
         _showSquidward = [d objectForKey:@"snow_showSquidward"] ? [d boolForKey:@"snow_showSquidward"] : NO;
         _audioMode = [d objectForKey:@"snow_audioMode"] ? (AudioMode)[d integerForKey:@"snow_audioMode"] : AudioModeOff;
         _audioVolume = [d objectForKey:@"snow_audioVolume"] ? [d doubleForKey:@"snow_audioVolume"] : 0.45;
-        _soundEffectsEnabled = [d objectForKey:@"snow_soundEffectsEnabled"] ? [d boolForKey:@"snow_soundEffectsEnabled"] : YES;
+        _soundEffectsEnabled = [d objectForKey:@"snow_soundEffectsEnabled"] ? [d boolForKey:@"snow_soundEffectsEnabled"] : NO;
     }
     return self;
 }
@@ -75,6 +75,7 @@
     _catHat = CatHatNone;
     _catBehavior = CatBehaviorAuto;
     _audioMode = AudioModeOff;
+    _soundEffectsEnabled = NO;
     [self save];
 }
 
