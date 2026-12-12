@@ -13,6 +13,7 @@
     NSSegmentedControl *_audioModeControl;
     NSSlider *_volumeSlider;
     NSTextField *_volumeValue;
+    NSButton *_mainSnowCheck;
     NSButton *_mainCatCheck;
     NSButton *_mainTreeCheck;
     NSButton *_mainLightsCheck;
@@ -203,11 +204,10 @@ static const CGFloat kContentWidth = 296.0;
     s.spacing = 7;
 
     [s addArrangedSubview:[self makeSectionLabel:@"Theme Preset"]];
-    _presetControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Only Snow", @"No Snow", @"Focus", @"Xmas", @"Blizzard"]
+    _presetControl = [NSSegmentedControl segmentedControlWithLabels:@[@"Focus", @"Cozy", @"Aurora", @"Blizzard"]
                                                        trackingMode:NSSegmentSwitchTrackingMomentary
                                                              target:self
                                                              action:@selector(presetClicked:)];
-    _presetControl.controlSize = NSControlSizeSmall;
     _presetControl.segmentDistribution = NSSegmentDistributionFillEqually;
     [s addArrangedSubview:_presetControl];
     [_presetControl.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
@@ -249,13 +249,18 @@ static const CGFloat kContentWidth = 296.0;
     [s addArrangedSubview:[self makePairRow:shakeBtn right:resetBtn]];
 
     _lastActiveGarlandPreset = GarlandPresetTopBar;
+    _mainSnowCheck = [NSButton checkboxWithTitle:@"❄️ Snow" target:self action:@selector(mainQuickToggled:)];
     _mainCatCheck = [NSButton checkboxWithTitle:@"🐱 Cat" target:self action:@selector(mainQuickToggled:)];
     _mainTreeCheck = [NSButton checkboxWithTitle:@"🎄 Tree" target:self action:@selector(mainQuickToggled:)];
     _mainLightsCheck = [NSButton checkboxWithTitle:@"💡 Lights" target:self action:@selector(mainQuickToggled:)];
-    NSStackView *quickRow = [NSStackView stackViewWithViews:@[_mainCatCheck, _mainTreeCheck, _mainLightsCheck]];
+    for (NSButton *cb in @[_mainSnowCheck, _mainCatCheck, _mainTreeCheck, _mainLightsCheck]) {
+        cb.controlSize = NSControlSizeSmall;
+        cb.font = [NSFont systemFontOfSize:11];
+    }
+    NSStackView *quickRow = [NSStackView stackViewWithViews:@[_mainSnowCheck, _mainCatCheck, _mainTreeCheck, _mainLightsCheck]];
     quickRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     quickRow.distribution = NSStackViewDistributionFillEqually;
-    quickRow.spacing = 6;
+    quickRow.spacing = 4;
     [quickRow.widthAnchor constraintEqualToConstant:kContentWidth].active = YES;
     [s addArrangedSubview:quickRow];
 
@@ -534,6 +539,7 @@ static const CGFloat kContentWidth = 296.0;
 - (void)syncFromSettings {
     SnowSettings *s = [SnowSettings shared];
     _enabledSwitch.state = s.isEnabled ? NSControlStateValueOn : NSControlStateValueOff;
+    _mainSnowCheck.state = s.showSnow ? NSControlStateValueOn : NSControlStateValueOff;
     _audioModeControl.selectedSegment = (NSInteger)s.audioMode;
     _volumeSlider.doubleValue = s.audioVolume;
 
@@ -608,6 +614,12 @@ static const CGFloat kContentWidth = 296.0;
 
 - (void)mainQuickToggled:(NSButton *)sender {
     SnowSettings *s = [SnowSettings shared];
+    if (sender == _mainSnowCheck) {
+        s.showSnow = (_mainSnowCheck.state == NSControlStateValueOn);
+        if (s.showSnow && s.intensity < 10.0) {
+            s.intensity = 240.0;
+        }
+    }
     s.showCat = (_mainCatCheck.state == NSControlStateValueOn);
     s.showTree = (_mainTreeCheck.state == NSControlStateValueOn);
     if (sender == _mainLightsCheck) {
@@ -660,6 +672,10 @@ static const CGFloat kContentWidth = 296.0;
     SnowSettings *s = [SnowSettings shared];
     s.isEnabled = (_enabledSwitch.state == NSControlStateValueOn);
     s.intensity = _intensitySlider.doubleValue;
+    if (sender == _intensitySlider) {
+        s.showSnow = (s.intensity > 0.5);
+        _mainSnowCheck.state = s.showSnow ? NSControlStateValueOn : NSControlStateValueOff;
+    }
     s.flakeSize = _sizeSlider.doubleValue;
     s.wind = _windSlider.doubleValue;
     s.maxDriftHeight = _driftSlider.doubleValue;

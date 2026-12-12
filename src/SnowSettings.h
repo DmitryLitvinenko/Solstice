@@ -59,7 +59,8 @@ typedef NS_ENUM(NSInteger, AudioMode) {
 @interface SnowSettings : NSObject
 
 @property (nonatomic, assign) BOOL isEnabled;
-@property (nonatomic, assign) double intensity;          // 50 .. 550
+@property (nonatomic, assign) BOOL showSnow;
+@property (nonatomic, assign) double intensity;          // 0 .. 1000
 @property (nonatomic, assign) double flakeSize;          // 0.6 .. 1.8
 @property (nonatomic, assign) double wind;               // -1.0 .. 1.0
 @property (nonatomic, assign) double maxDriftHeight;     // 8 .. 140
@@ -94,7 +95,8 @@ typedef NS_ENUM(NSInteger, AudioMode) {
 @property (nonatomic, assign) double audioVolume;        // 0.0 .. 1.0
 
 + (instancetype)shared;
-- (void)applyPreset:(NSInteger)presetIndex; // 0 = Only Snow, 1 = No Snow, 2 = Focus, 3 = Christmas, 4 = Blizzard
+- (void)applyPreset:(NSInteger)presetIndex; // 0 = Focus, 1 = Cozy, 2 = Aurora, 3 = Blizzard
+- (void)resetToCleanSnow;
 - (void)save;
 
 @end

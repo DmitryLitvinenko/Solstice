@@ -16,6 +16,7 @@
     if (self) {
         NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
         _isEnabled = [d objectForKey:@"snow_isEnabled"] ? [d boolForKey:@"snow_isEnabled"] : YES;
+        _showSnow = [d objectForKey:@"snow_showSnow"] ? [d boolForKey:@"snow_showSnow"] : YES;
         _intensity = [d objectForKey:@"snow_intensity"] ? [d doubleForKey:@"snow_intensity"] : 240.0;
         _flakeSize = [d objectForKey:@"snow_flakeSize"] ? [d doubleForKey:@"snow_flakeSize"] : 1.0;
         _wind = [d objectForKey:@"snow_wind"] ? [d doubleForKey:@"snow_wind"] : 0.15;
@@ -49,35 +50,36 @@
     return self;
 }
 
+- (void)resetToCleanSnow {
+    _isEnabled = YES;
+    _showSnow = YES;
+    _intensity = 240.0;
+    _flakeSize = 1.0;
+    _wind = 0.14;
+    _maxDriftHeight = 46.0;
+    _accumulateOnWindows = YES;
+    _accumulateOnBottom = YES;
+    _showTree = NO;
+    _showCat = NO;
+    _garlandPreset = GarlandPresetOff;
+    _garlandSag = 1.25;
+    _garlandSpeed = 1.0;
+    _garlandBrightness = 1.0;
+    _garlandBulbSize = 1.0;
+    _showCornerFrost = NO;
+    _catLaserActive = NO;
+    _showSquidward = NO;
+    _catBehavior = CatBehaviorAuto;
+    _audioMode = AudioModeOff;
+    [self save];
+}
+
 - (void)applyPreset:(NSInteger)presetIndex {
     if (presetIndex == 0) {
-        // Only Snow — clean pure snowfall & organic drifts, zero clutter
+        // Focus — calm minimal snow + warm non-blinking top lights (0 Hz static layer!)
         _isEnabled = YES;
-        _intensity = 240.0;
-        _flakeSize = 1.0;
-        _wind = 0.14;
-        _maxDriftHeight = 46.0;
-        _accumulateOnWindows = YES;
-        _accumulateOnBottom = YES;
-        _showTree = NO;
-        _showCat = NO;
-        _garlandPreset = GarlandPresetOff;
-        _showCornerFrost = NO;
-        _catLaserActive = NO;
-    } else if (presetIndex == 1) {
-        // No Snow — turn snowfall & drifts completely OFF while keeping lights/tree/cat active (0% snow GPU!)
-        _isEnabled = YES;
-        _intensity = 0.0;
-        _accumulateOnWindows = NO;
-        _accumulateOnBottom = NO;
-        _showCornerFrost = NO;
-        if (_garlandPreset == GarlandPresetOff && !_showTree && !_showCat) {
-            _garlandPreset = GarlandPresetTopBar;
-        }
-    } else if (presetIndex == 2) {
-        // Focus — subtle gentle snow + warm minimal top lights
-        _isEnabled = YES;
-        _intensity = 85.0;
+        _showSnow = YES;
+        _intensity = 75.0;
         _flakeSize = 0.8;
         _wind = 0.05;
         _maxDriftHeight = 18.0;
@@ -88,11 +90,15 @@
         _garlandPreset = GarlandPresetTopBar;
         _garlandPattern = GarlandPatternSteady;
         _garlandPalette = GarlandPaletteWarmGold;
+        _garlandSpeed = 0.8;
+        _garlandBrightness = 0.82;
+        _garlandBulbSize = 0.95;
         _showCornerFrost = NO;
         _catLaserActive = NO;
-    } else if (presetIndex == 3) {
-        // Christmas — warm, cozy golden holiday atmosphere
+    } else if (presetIndex == 1) {
+        // Cozy — warm golden hearth & holiday atmosphere with tree + cat
         _isEnabled = YES;
+        _showSnow = YES;
         _intensity = 240.0;
         _flakeSize = 1.05;
         _wind = 0.14;
@@ -104,10 +110,34 @@
         _garlandPreset = GarlandPresetTopAndWindows;
         _garlandPattern = GarlandPatternPulse;
         _garlandPalette = GarlandPaletteWarmGold;
+        _garlandSpeed = 0.9;
+        _garlandBrightness = 1.1;
+        _garlandBulbSize = 1.05;
         _showCornerFrost = YES;
-    } else {
-        // Blizzard — powerful raging winter storm, strong gusts & deep drifts!
+    } else if (presetIndex == 2) {
+        // Aurora — mystical northern lights wave framing the screen + gentle snow
         _isEnabled = YES;
+        _showSnow = YES;
+        _intensity = 175.0;
+        _flakeSize = 1.0;
+        _wind = -0.18;
+        _maxDriftHeight = 36.0;
+        _accumulateOnWindows = YES;
+        _accumulateOnBottom = YES;
+        _showTree = NO;
+        _garlandPreset = GarlandPresetFrame;
+        _garlandPattern = GarlandPatternWave;
+        _garlandPalette = GarlandPaletteAurora;
+        _garlandSpeed = 1.1;
+        _garlandBrightness = 1.25;
+        _garlandBulbSize = 1.1;
+        _showCornerFrost = YES;
+        _catLaserActive = NO;
+    } else {
+        // Blizzard — powerful raging winter storm, icy sparkle lights & deep drifts!
+        // Preserves user's current Tree toggle (never forces Tree on or off).
+        _isEnabled = YES;
+        _showSnow = YES;
         _intensity = 920.0;
         _flakeSize = 1.25;
         _wind = 0.96;
@@ -115,8 +145,11 @@
         _accumulateOnWindows = YES;
         _accumulateOnBottom = YES;
         _garlandPreset = GarlandPresetTopBar;
-        _garlandPattern = GarlandPatternTwinkle;
+        _garlandPattern = GarlandPatternSparkle;
         _garlandPalette = GarlandPaletteIceBlue;
+        _garlandSpeed = 1.6;
+        _garlandBrightness = 1.15;
+        _garlandBulbSize = 1.0;
         _showCornerFrost = YES;
     }
     [self save];
@@ -125,6 +158,7 @@
 - (void)save {
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     [d setBool:self.isEnabled forKey:@"snow_isEnabled"];
+    [d setBool:self.showSnow forKey:@"snow_showSnow"];
     [d setDouble:self.intensity forKey:@"snow_intensity"];
     [d setDouble:self.flakeSize forKey:@"snow_flakeSize"];
     [d setDouble:self.wind forKey:@"snow_wind"];
