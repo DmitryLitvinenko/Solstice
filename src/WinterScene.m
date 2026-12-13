@@ -197,6 +197,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
             return;
         }
         _catGrabPending = NO;
+        _cat.ridingTrain = NO;
         _cat.state = CatStateCarried;
         _cat.windowID = 0;
         _cat.vy = 0.0;
@@ -457,6 +458,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     [self resetSnowballGame];
     _tornado.active = NO;
     _cat.caughtInTornado = NO;
+    _cat.ridingTrain = NO;
     _squidward.caughtInTornado = NO;
     _explosionProgress = 0.0;
 }
@@ -1922,6 +1924,35 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
     CGFloat surfaceY = groundY - MIN(16.0, snowH * 0.45);
 
     if (c.caughtInTornado) return;
+
+    // Riding proudly on the snowy roof of the Polar Express carriage!
+    if (c.ridingTrain) {
+        SnowPlow *train = nil;
+        for (SnowPlow *p in _plows) {
+            if (!p.finished && p.windowID == 0) { train = p; break; }
+        }
+        CGFloat seatX = train ? (train.x + train.dir * c.trainRideOffsetX) : c.x;
+        BOOL leavingScreen = !train || (train.dir > 0 && seatX > _bounds.width - 78.0) || (train.dir < 0 && seatX < 78.0);
+        if (leavingScreen) {
+            c.ridingTrain = NO;
+            c.windowID = 0;
+            c.state = CatStatePouncing;
+            c.vy = -165.0;
+            c.stateTimer = 1.4;
+            c.bubbleText = @"Best ride! 🐾";
+            c.bubbleTimer = 2.0;
+            [self burstSnowAt:CGPointMake(c.x, c.y - 4.0) count:8 physics:physics windowID:0];
+            return;
+        }
+        CGFloat roofY = train.baseY - 43.2 + sin(train.wheelPhase * 1.2) * 1.1;
+        c.x += (seatX - c.x) * MIN(1.0, dt * 8.5);
+        c.y += (roofY - c.y) * MIN(1.0, dt * 9.5);
+        c.dir = train.dir;
+        c.state = CatStateSitting;
+        c.happyTimer = MAX(c.happyTimer, 0.35);
+        c.tailPhase += dt * 4.5;
+        return;
+    }
 
     // NEVER walk or sleep in front of the macOS Dock! Always check Dock BEFORE Sleep mode and even when Snow is OFF!
     if (c.windowID == 0) {

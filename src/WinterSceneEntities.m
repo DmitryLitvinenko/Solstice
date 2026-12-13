@@ -15,6 +15,7 @@
         if (!self.caughtInTornado && fabs(self.x - force.origin.x) >= force.radius * 1.15) return;
         if (!self.caughtInTornado) {
             self.caughtInTornado = YES;
+            self.ridingTrain = NO;
             self.windowID = 0;
             self.bubbleText = @"Wheee! 🌪️";
             self.bubbleTimer = 2.4;
@@ -35,6 +36,7 @@
         }
     } else if (force.kind == SceneForceSleighGust) {
         if (self.windowID == force.windowID &&
+            !self.ridingTrain &&
             self.state != CatStatePouncing &&
             self.state != CatStateJumpingToLedge &&
             fabs(self.x - force.origin.x) < force.radius) {
@@ -48,18 +50,34 @@
             if (burstBlock) burstBlock(CGPointMake(self.x, self.y - 4.0), 10, force.windowID);
         }
     } else if (force.kind == SceneForcePlowApproach) {
-        if (self.state == CatStatePouncing || self.state == CatStateJumpingToLedge) return;
+        if (self.ridingTrain || self.state == CatStatePouncing || self.state == CatStateJumpingToLedge) return;
         BOOL sameLedge = (force.windowID == self.windowID) || (fabs(force.origin.y - self.y) < 30.0);
         if (!sameLedge) return;
         CGFloat ahead = (self.x - force.origin.x) * force.dir;
         if (ahead > -22.0 && ahead < force.radius) {
-            self.dir = -force.dir;
-            self.state = CatStatePouncing;
-            self.vy = -275.0;
-            self.stateTimer = 1.25;
-            self.bubbleText = @"Choo-choo! 🚂";
-            self.bubbleTimer = 1.5;
-            if (burstBlock) burstBlock(CGPointMake(self.x, self.y - 3.0), 7, self.windowID);
+            BOOL roomToRide = (force.dir > 0) ? (force.origin.x < bounds.width - 250.0) : (force.origin.x > 250.0);
+            if (force.windowID == 0 && roomToRide && arc4random_uniform(100) < 60) {
+                // Hop right onto the snowy roof of one of the Polar Express carriages!
+                self.ridingTrain = YES;
+                self.windowID = 0;
+                self.trainRideOffsetX = (arc4random_uniform(2) == 0) ? -104.0 : -198.0;
+                self.dir = force.dir;
+                self.state = CatStateSitting;
+                self.vy = 0.0;
+                self.happyTimer = 3.0;
+                self.bubbleText = @"All aboard! 🚂🐾";
+                self.bubbleTimer = 2.6;
+                if (burstBlock) burstBlock(CGPointMake(self.x, self.y - 3.0), 8, 0);
+            } else {
+                // Classic acrobatic leap right over the locomotive!
+                self.dir = -force.dir;
+                self.state = CatStatePouncing;
+                self.vy = -275.0;
+                self.stateTimer = 1.25;
+                self.bubbleText = @"Choo-choo! 🚂";
+                self.bubbleTimer = 1.5;
+                if (burstBlock) burstBlock(CGPointMake(self.x, self.y - 3.0), 7, self.windowID);
+            }
         }
     }
 }

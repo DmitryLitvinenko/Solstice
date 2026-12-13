@@ -804,19 +804,26 @@
             CGContextFillEllipseInRect(ctx, CGRectMake(pp.x + pp.dir * 2.2 - 1.0, pp.y - 2.8, 2.0, 1.6));
             CGContextFillEllipseInRect(ctx, CGRectMake(pp.x + pp.dir * 3.2 - 1.0, pp.y - 0.8, 2.0, 1.6));
         }
-        [self drawCat:_scene.cat settings:settings inContext:ctx];
+        if (!_scene.cat.ridingTrain) {
+            [self drawCat:_scene.cat settings:settings inContext:ctx];
+        }
         if (settings.catLaserActive && _scene.hasLastMouse) {
             [self drawLaserDotAt:_scene.lastMouseLocal inContext:ctx];
         }
     }
 
-    // Snowplow trucks (clipped to visible window spans so plows drive BEHIND overlapping front windows!)
+    // Winter Express Snowplow Train (clipped to visible window spans if on a window)
     for (SnowPlow *plow in _scene.plows) {
         CGContextSaveGState(ctx);
         if (plow.windowID == 0 || [self clipContext:ctx toVisibleSpansOfDrift:_physics.windowDrifts[@(plow.windowID)]]) {
             [self drawSnowPlow:plow inContext:ctx];
         }
         CGContextRestoreGState(ctx);
+    }
+
+    // When the desktop cat is riding on the snowy carriage roof, draw it cleanly ON TOP of the train!
+    if (_scene.isPrimaryScreen && settings.showCat && _scene.cat.ridingTrain) {
+        [self drawCat:_scene.cat settings:settings inContext:ctx];
     }
 
     // Santa's sleigh & galloping reindeer swooping over the Dock to blow snow away!

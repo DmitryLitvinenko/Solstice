@@ -48,6 +48,8 @@ typedef NS_ENUM(NSInteger, CatState) {
 
 @interface SnowCat : NSObject <SceneInteractiveEntity>
 @property (nonatomic, assign) BOOL caughtInTornado;
+@property (nonatomic, assign) BOOL ridingTrain;
+@property (nonatomic, assign) CGFloat trainRideOffsetX;
 @property (nonatomic, assign) NSInteger windowID; // 0 = bottom of screen
 @property (nonatomic, assign) CGFloat offsetX;    // relative to window left when on a window
 @property (nonatomic, assign) CGFloat x;
