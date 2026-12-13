@@ -17,10 +17,10 @@
         NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
         _isEnabled = [d objectForKey:@"snow_isEnabled"] ? [d boolForKey:@"snow_isEnabled"] : YES;
         _showSnow = [d objectForKey:@"snow_showSnow"] ? [d boolForKey:@"snow_showSnow"] : YES;
-        _intensity = [d objectForKey:@"snow_intensity"] ? [d doubleForKey:@"snow_intensity"] : 75.0;
-        _flakeSize = [d objectForKey:@"snow_flakeSize"] ? [d doubleForKey:@"snow_flakeSize"] : 0.8;
-        _wind = [d objectForKey:@"snow_wind"] ? [d doubleForKey:@"snow_wind"] : 0.05;
-        _maxDriftHeight = [d objectForKey:@"snow_maxDriftHeight"] ? [d doubleForKey:@"snow_maxDriftHeight"] : 18.0;
+        _intensity = [d objectForKey:@"snow_intensity"] ? [d doubleForKey:@"snow_intensity"] : 150.0;
+        _flakeSize = [d objectForKey:@"snow_flakeSize"] ? [d doubleForKey:@"snow_flakeSize"] : 0.9;
+        _wind = [d objectForKey:@"snow_wind"] ? [d doubleForKey:@"snow_wind"] : 0.08;
+        _maxDriftHeight = [d objectForKey:@"snow_maxDriftHeight"] ? [d doubleForKey:@"snow_maxDriftHeight"] : 42.0;
         _accumulateOnWindows = [d objectForKey:@"snow_accumulateOnWindows"] ? [d boolForKey:@"snow_accumulateOnWindows"] : YES;
         _accumulateOnBottom = [d objectForKey:@"snow_accumulateOnBottom"] ? [d boolForKey:@"snow_accumulateOnBottom"] : YES;
         _cursorInteraction = [d objectForKey:@"snow_cursorInteraction"] ? [d boolForKey:@"snow_cursorInteraction"] : YES;
@@ -69,13 +69,13 @@
 - (void)applyPreset:(NSInteger)presetIndex {
     _activePresetIndex = presetIndex;
     if (presetIndex == 0) {
-        // Focus — calm minimal snow + warm non-blinking top lights + Silver Bengal cat!
+        // Focus — calm snow with cozy natural drifts + warm non-blinking top lights + Silver Bengal cat!
         _isEnabled = YES;
         _showSnow = YES;
-        _intensity = 75.0;
-        _flakeSize = 0.8;
-        _wind = 0.05;
-        _maxDriftHeight = 18.0;
+        _intensity = 150.0;
+        _flakeSize = 0.9;
+        _wind = 0.08;
+        _maxDriftHeight = 42.0;
         _accumulateOnWindows = YES;
         _accumulateOnBottom = YES;
         _showTree = NO;

@@ -319,6 +319,30 @@
     CGContextSetRGBFillColor(ctx, 0.92, 0.64, 0.06, 1.0);
     CGContextFillRect(ctx, CGRectMake(0.5, -26.2, 13, 2.0));
 
+    // Festive twinkling Christmas garland draped across the snowplow bed & cab!
+    CGContextSetRGBStrokeColor(ctx, 0.14, 0.34, 0.18, 0.92);
+    CGContextSetLineWidth(ctx, 1.2);
+    CGContextMoveToPoint(ctx, -23.0, -20.5);
+    CGContextAddQuadCurveToPoint(ctx, -11.5, -13.5, 0.5, -24.5);
+    CGContextAddLineToPoint(ctx, 13.0, -24.8);
+    CGContextStrokePath(ctx);
+    static const CGFloat plowBulbs[7][3] = {
+        {1.0, 0.28, 0.28}, {1.0, 0.86, 0.22}, {0.28, 0.94, 0.54},
+        {0.34, 0.82, 1.0}, {1.0, 0.44, 0.82}, {1.0, 0.86, 0.24}, {0.28, 0.94, 0.54}
+    };
+    const CGFloat bulbPts[7][2] = {
+        {-20.5, -18.5}, {-15.0, -16.2}, {-9.2, -16.8}, {-3.8, -20.2},
+        {2.2, -24.2}, {7.2, -24.2}, {12.0, -24.4}
+    };
+    for (int b = 0; b < 7; b++) {
+        CGFloat pulse = 0.55 + 0.45 * sin(p.beaconPhase * 0.9 + b * 1.2);
+        const CGFloat *c = plowBulbs[b];
+        CGContextSetRGBFillColor(ctx, c[0], c[1], c[2], 0.36 * pulse);
+        CGContextFillEllipseInRect(ctx, CGRectMake(bulbPts[b][0] - 3.4, bulbPts[b][1] - 3.4, 6.8, 6.8));
+        CGContextSetRGBFillColor(ctx, c[0], c[1], c[2], 0.98);
+        CGContextFillEllipseInRect(ctx, CGRectMake(bulbPts[b][0] - 1.5, bulbPts[b][1] - 1.5, 3.0, 3.0));
+    }
+
     // Front dark grille & bright headlight
     CGContextSetRGBFillColor(ctx, 0.22, 0.24, 0.28, 1.0);
     CGContextFillRect(ctx, CGRectMake(19.2, -16.0, 1.8, 6.0));

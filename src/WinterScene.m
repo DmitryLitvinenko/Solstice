@@ -731,6 +731,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         p.speed = 148.0;
         p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([physics.bottomDrift maxCurrentHeight] - 12.0) / 80.0));
         [_plows addObject:p];
+        if (_isPrimaryScreen) [[WinterAudioEngine shared] playSnowplowEngine];
     }
 }
 
