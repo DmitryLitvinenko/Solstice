@@ -3,7 +3,6 @@
 
 @interface PopoverViewController : NSViewController
 
-@property (nonatomic, copy) void (^onShakeAll)(void);
 @property (nonatomic, copy) void (^onClearSnow)(void);
 @property (nonatomic, copy) void (^onRemoveAll)(void);
 @property (nonatomic, copy) void (^onRandomSurprise)(void);

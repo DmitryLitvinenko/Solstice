@@ -12,6 +12,9 @@ echo "Building ${APP_NAME} (Universal: arm64 + x86_64)..."
 rm -rf "${APP_BUNDLE}" "${ZIP_PATH}"
 mkdir -p "${APP_BUNDLE}/Contents/MacOS"
 mkdir -p "${APP_BUNDLE}/Contents/Resources"
+if [[ -f "${ROOT_DIR}/resources/Solstice.icns" ]]; then
+    cp "${ROOT_DIR}/resources/Solstice.icns" "${APP_BUNDLE}/Contents/Resources/Solstice.icns"
+fi
 
 COMMON_FLAGS=(
     -O2 -fobjc-arc -Wall -Wextra -Wno-unused-parameter
@@ -42,6 +45,8 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" <<EOF
     <string>en</string>
     <key>CFBundleExecutable</key>
     <string>${APP_NAME}</string>
+    <key>CFBundleIconFile</key>
+    <string>Solstice</string>
     <key>CFBundleIdentifier</key>
     <string>com.local.solstice</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -51,9 +56,9 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.1.0</string>
+    <string>1.1.1</string>
     <key>CFBundleVersion</key>
-    <string>7</string>
+    <string>8</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>LSUIElement</key>

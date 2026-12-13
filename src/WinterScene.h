@@ -48,6 +48,8 @@ typedef NS_ENUM(NSInteger, CatState) {
 
 @interface SnowCat : NSObject <SceneInteractiveEntity>
 @property (nonatomic, assign) BOOL caughtInTornado;
+@property (nonatomic, assign) BOOL ridingTrain;
+@property (nonatomic, assign) CGFloat trainRideOffsetX;
 @property (nonatomic, assign) NSInteger windowID; // 0 = bottom of screen
 @property (nonatomic, assign) CGFloat offsetX;    // relative to window left when on a window
 @property (nonatomic, assign) CGFloat x;
@@ -249,6 +251,13 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 @property (nonatomic, assign) BOOL landed;
 @end
 
+@interface CatPawPrint : NSObject
+@property (nonatomic, assign) CGFloat x;
+@property (nonatomic, assign) CGFloat y;
+@property (nonatomic, assign) CGFloat age;
+@property (nonatomic, assign) CGFloat dir;
+@end
+
 @interface FishArcadeItem : NSObject
 @property (nonatomic, assign) CGFloat x;
 @property (nonatomic, assign) CGFloat y;
@@ -283,6 +292,7 @@ typedef NS_ENUM(NSInteger, PatrickState) {
 @property (nonatomic, assign, readonly) CGPoint grabbedHandlePoint;
 @property (nonatomic, assign, readonly) BOOL hasActiveGarlandMotion;
 @property (nonatomic, strong, readonly) NSMutableArray<CatTreat *> *treats;
+@property (nonatomic, strong, readonly) NSMutableArray<CatPawPrint *> *pawPrints;
 @property (nonatomic, strong, readonly) NSMutableArray<PatrickDive *> *patricks;
 @property (nonatomic, strong, readonly) GrumpySquidward *squidward;
 @property (nonatomic, strong, readonly) SnowTornado *tornado;

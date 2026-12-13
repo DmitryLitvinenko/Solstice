@@ -1,33 +1,32 @@
-# ✨ Solstice for Mac (v1.1.0 — Winter Edition)
+# ✨ Solstice for Mac (v1.1.1 — Winter Edition)
 
-A lightweight, free, native macOS seasonal atmosphere overlay written in Objective-C (`Cocoa` + `Metal` + `CoreGraphics` + `AVFoundation`). Starting with **Winter Edition**: enjoy hardware-accelerated falling snow across all displays, opaque wind-sculpted snowdrifts on open windows and the Dock, realistic fractured avalanche shake-off physics, elastic string lights, Santa's sleigh with 4 galloping reindeer sweeping snow off the Dock, an expressive Silver Bengal desktop cat that leaps over snowplows and swirls in tornadoes, a snow-free floating **Winter Mini-Games** window (Tic-Tac-Toe, Winter Memory, Catch the Fish Cat House Arena, and Snowball Breaker), and built-in procedural ambient soundscapes — all in a ~380 KB Universal binary with zero external dependencies.
+A lightweight, free, native macOS seasonal atmosphere overlay written in Objective-C (`Cocoa` + `Metal` + `CoreGraphics` + `AVFoundation`). Starting with **Winter Edition**: enjoy hardware-accelerated falling snow across all displays, opaque wind-sculpted snowdrifts on open windows and the Dock, a Polar Express-style winter snowplow train with cozy lit carriages (which your desktop cat can hop onto and ride!), Santa's sleigh with 4 galloping reindeer sweeping snow off the Dock, elastic string lights, a wind-swaying Christmas tree, a snow-free floating **Winter Mini-Games** window, independent ambient music & zero-echo procedural sound effects, and Smart Pause for fullscreen apps & Low Power Mode — all in a Universal binary with zero external dependencies.
 
 ---
 
-## ✨ Features (v1.1.0 — Winter)
+## ✨ Features (v1.1.1 — Winter)
 
-- **⚡ Metal GPU Snow & ProMotion Sync** — instanced GPU particle rendering (`CAMetalLayer`) with smooth continuous rotation, `CADisplayLink` vsync pacing, split static/dynamic dirty-rect layers, adaptive FPS on passive external monitors, and true 0% idle GPU/CPU when snowfall is off or mini-games are idle. Requires **no Screen Recording or Accessibility permissions**.
-- **🎮 Floating Winter Mini-Games (`Games` tab)** — a dedicated snow-free frosted-glass window floating above the snowfall without blocking your other apps, with persistent **🏆 Best Scores** and 0% idle CPU:
-  - **❄️ Tic-Tac-Toe (`❄️ vs 🐾`)** — play against Easy Cat, Smart Cat (minimax AI), or 2 Players, with live desktop cat reactions.
+- **⚡ Metal GPU Snow & Smart Pause** — instanced GPU particle rendering (`CAMetalLayer`) with `CADisplayLink` vsync pacing, split static/dynamic dirty-rect layers, adaptive external-monitor FPS, smooth fade-in/out on pause, and **Smart Pause** that automatically pauses over fullscreen videos/presentations/games and during macOS **Low Power Mode**. Right-click (or `⌥ + Click`) the menu bar **❄️** icon for instant pause/resume. Requires **no Screen Recording or Accessibility permissions**.
+- **🚂 Winter Snowplow Express & Santa's Sleigh** — clicking **🚂 Snow Express** shakes upper-window snow downward, flies **Santa's sleigh with 4 galloping reindeer (led by Rudolph) & twinkling garland** over the Dock with billowing frost-mist gusts, and rolls a classic **Polar Express steam snowplow train** (charcoal iron, deep burgundy & warm lit passenger carriages) along the bottom of the screen!
+- **🐆 Expressive Silver Bengal Desktop Cat** — always walks and sleeps on top of the Dock & open windows, leaves fading **paw prints in snowdrifts**, **hops onto the snowy roof of the Polar Express** to ride across the screen (`All aboard! 🚂🐾`) or leaps over the locomotive, gets blown off the Dock by Santa's sleigh, swirls up in Snow Tornadoes, catches & carries fish treats in its mouth, purrs when stroked, and can be picked up & dragged onto any window.
+- **🎮 Floating Winter Mini-Games (`Games` tab)** — a snow-free frosted-glass window with **keyboard (`← →` / `A D`) + `Space` Pause**, a header **🔊 / 🔇 SFX toggle**, persistent **🏆 Best Scores**, and 0% idle CPU:
+  - **❄️ Tic-Tac-Toe (`❄️ vs 🐾`)** — Easy Cat, Smart Cat (minimax AI), or 2 Players with live cat reactions.
   - **🃏 Winter Memory** — 4×3 cozy winter pairs card game.
-  - **🐟 Catch the Fish (Cat House Arena)** — run your Silver Bengal between twinkling snowy cat houses to catch silver/gold fish, dodge snowballs, grab `+5s` clocks & `★` shields, and survive the final 7-second **Fish Frenzy ×2!**
-  - **🧱 Snowball Breaker** — winter Arkanoid with 4 themed levels (Classic Wall, 🎄 Christmas Tree, ❄️ Snowflake Diamond, 🏰 Ice Fortress), frosted 2-HP crystal bricks, snowball trails, power-ups (`↔` Wide Paddle, `×2` Multi-Ball, `🔥` Fireball Pierce, `🐢` Slow-Mo, `♥` Extra Life), and procedural combo chimes.
-- **🎅 Santa's Sleigh, Reindeer & Bottom Snowplow** — clicking **🚜 Plow Snow** shakes snow off all upper windows straight down to the Dock & bottom, sends **Santa's sleigh with a 4-reindeer team (led by Rudolph) and twinkling garland** swooping over the Dock to blow snow off with billowing frost-mist wind, and dispatches a **Snowplow Truck** along the bottom of the screen!
-- **🐆 Expressive Silver Bengal Desktop Cat** — always walks and sleeps on top of the Dock & open windows, leaps cleanly over approaching snowplows (`Hop! 🚜`), gets blown off the Dock by Santa's sleigh breeze (`Whoa! 💨🎅`), swirls up in the Snow Tornado (`Wheee! 🌪️`), catches & carries fish treats in its mouth, purrs with `^ ^` eyes when stroked, and can be picked up & dragged onto any window.
-- **🌪️ Unified Environmental Force Physics (`<SceneInteractiveEntity>`)** — Tornadoes, Santa's Sleigh gusts, and Snowplows affect all scene entities uniformly (cat, snowmen, fish treats, and experimental characters).
-- **❄️ Realistic Snow & Opaque Window/Dock Drifts** — 3 ambient flake types plus 6 irregular broken-snow slab shapes, with **Window Drifts** enabled by default and smooth post-tornado snowfall recovery.
-- **💡 Elastic Interactive String Lights** — dedicated **`✋ Stretch / Hang`** mode (never conflicts with dragging windows!), 5 layouts, 6 blink styles, 8 color palettes + custom color picker, and full speed/glow/size/droop sliders.
-- **🎵 Built-in Procedural Soundscapes (`AVAudioEngine`)** — zero MP3 files: **🔥 Hearth**, **🌌 Cosmic**, and **🎵 Chimes**, plus gentle procedural game chimes and cat purr/meow (strictly silent when `Off`).
-- **🧪 Hidden Experimental Labs** — tucked away in the footer (`🧪 Labs`) for extra toys (`🎲 Random Surprise`, `💥 Snow Explosion`, and experimental characters).
+  - **🐟 Catch the Fish (Cat House Arena)** — twinkling snowy cat houses, catch jump, `+5s` clocks, `★` shields, and final 7-second **Fish Frenzy ×2!**
+  - **🧱 Snowball Breaker** — winter Arkanoid with 4 themed levels (Classic Wall, 🎄 Christmas Tree, ❄️ Snowflake Diamond, 🏰 Ice Fortress), 2-HP crystals, snowball trails, 🔥 Fireball pierce, 🐢 Slow-Mo, ↔ Wide Paddle, ×2 Multi-Ball, and combo chimes.
+- **🔊 Separate Ambient Music & Dry Action SFX (`AVAudioEngine`)** — zero MP3 files: spacious reverberated **🔥 Hearth**, **🌌 Cosmic**, and **🎵 Chimes** ambient soundscapes controlled independently from **zero-echo dry Action SFX** (natural cat meow & purr, Polar Express brass whistle & rail clack, Santa's sleigh jingle bells, tornado whoosh, and mini-game chimes) — both default to Off and pause cleanly to 0% CPU when idle.
+- **🌪️ Unified `<SceneInteractiveEntity>` Force Physics & Wind-Swaying Tree** — Tornadoes, Santa's Sleigh gusts, and the Snow Express uniformly affect all scene objects (cat, snowmen, fish treats, and Labs characters), while the Christmas tree gently sways in the winter wind.
+- **💡 Elastic Interactive String Lights** — dedicated **`✋ Stretch / Hang`** mode, 5 layouts, 6 blink styles, 8 color palettes + custom color picker, and full speed/glow/size/droop sliders.
+- **🎨 Native macOS App Icon & Polished Menu** — custom `Solstice.icns` icon, persisted active Theme Preset (defaults to **Focus** with Silver Bengal cat), human-readable snowfall levels, disabled controls when paused, and hidden **`🧪 Labs`** in the footer.
 
 ---
 
 ## 🎛️ Menu Bar Controls
 
-Click the **❄️** icon in the macOS menu bar:
+Click the **❄️** icon in the macOS menu bar *(Right-click or `⌥ + Click` to quickly Pause / Resume)*:
 
-- **Main**: Master kill-switch (dims tabs when paused), active-highlighted Theme Presets (`Focus`, `Cozy`, `Aurora`, `Blizzard`), Ambient Soundscape (`Off`, `🔥 Hearth`, `🌌 Cosmic`, `🎵 Chimes` + Volume), Quick Actions (`🚜 Plow Snow`, `🌪️ Tornado`, `🌨️ Snowfall`, `↩️ Reset`), plus a 4-way quick toggle row (`❄️ Snow`, `🐱 Cat`, `🎄 Tree`, `💡 Lights`).
-- **Snow**: `❄️ Enable Snowfall` toggle, Intensity (`0–1000`), flake size, wind, max drift height, window/bottom drifts, cursor brush, and corner frost.
+- **Main**: Master kill-switch (with smooth fade & version badge), persisted Theme Presets (`Focus`, `Cozy`, `Aurora`, `Blizzard`), independent **Ambient Music** (`Off`, `🔥 Hearth`, `🌌 Cosmic`, `🎵 Chimes` + Volume) and **`🔊 Action SFX`** toggle, Quick Actions (`🚂 Snow Express`, `🌪️ Tornado`, `🌨️ Snowfall`, `↩️ Reset`), plus a 4-way quick toggle row (`❄️ Snow`, `🐱 Cat`, `🎄 Tree`, `💡 Lights`).
+- **Snow**: `❄️ Enable Snowfall`, Intensity (`Off / Light / Cozy / Heavy / Storm`), flake size, wind, max drift height, window/bottom drifts, cursor brush, corner frost, plus **Smart Pause** (`🎬 Pause in Fullscreen`, `🔋 Low Power Pause`).
 - **Lights**: Garland layout presets, 6 blink styles, 8 color palettes + custom color picker, blink speed, brightness & glow, bulb size, droop/sag, plus **`✋ Stretch / Hang`** and **`↩️ Reset Lights`**.
 - **Cat**: Toggle Silver Bengal cat, winter accessories (`No Hat`, `🎅 Santa`, `🧶 Beanie` + fluttering scarves), behavior (`Auto`, `Follow`, `Bottom`, `Sleep`), **Laser Pointer**, and **Drop Treat**.
 - **Games**: Launch floating **❄️ Tic-Tac-Toe**, **🃏 Winter Memory**, **🐟 Catch the Fish**, and **🧱 Snowball Breaker**, or full-screen **🎯 Snowball Fight** & **⛄️ Snowman Mode**, plus **🏆 Best Scores**.
@@ -41,7 +40,7 @@ Click the **❄️** icon in the macOS menu bar:
 
 Works natively on **Apple Silicon (M1 / M2 / M3 / M4)** and **Intel Macs** (Universal Binary).
 
-1. Download **`Solstice-macOS-universal.zip`** from the [v1.1.0 Release Page](https://github.com/DmitryLitvinenko/Solstice/releases/tag/v1.1.0).
+1. Download **`Solstice-macOS-universal.zip`** from the [v1.1.1 Release Page](https://github.com/DmitryLitvinenko/Solstice/releases/tag/v1.1.1).
 2. Double-click the `.zip` file to unpack **`Solstice.app`**.
 3. Drag **`Solstice.app`** into your **`/Applications`** folder.
 4. Launch **`Solstice.app`** — a **❄️** icon will appear in your top menu bar.

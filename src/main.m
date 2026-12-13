@@ -56,18 +56,33 @@
         _window.backgroundColor = [NSColor clearColor];
         _window.opaque = NO;
         _window.hasShadow = NO;
+        _window.releasedWhenClosed = NO;
         _window.ignoresMouseEvents = YES;
         _window.allowKeyForSculpt = NO;
         _window.level = NSStatusWindowLevel - 1;
-        _window.collectionBehavior = (NSWindowCollectionBehaviorCanJoinAllSpaces |
-                                      NSWindowCollectionBehaviorStationary |
-                                      NSWindowCollectionBehaviorIgnoresCycle |
-                                      NSWindowCollectionBehaviorFullScreenAuxiliary);
+        _window.collectionBehavior = [self collectionBehaviorForPauseInFullscreen:[SnowSettings shared].pauseInFullscreen];
         _window.contentView = _view;
         [_window setFrame:screen.frame display:YES];
         [_window orderFrontRegardless];
     }
     return self;
+}
+
+- (NSWindowCollectionBehavior)collectionBehaviorForPauseInFullscreen:(BOOL)pauseInFS {
+    NSWindowCollectionBehavior b = (NSWindowCollectionBehaviorCanJoinAllSpaces |
+                                    NSWindowCollectionBehaviorStationary |
+                                    NSWindowCollectionBehaviorIgnoresCycle);
+    if (!pauseInFS) {
+        b |= NSWindowCollectionBehaviorFullScreenAuxiliary;
+    }
+    return b;
+}
+
+- (void)applyFullscreenBehavior:(BOOL)pauseInFS {
+    NSWindowCollectionBehavior desired = [self collectionBehaviorForPauseInFullscreen:pauseInFS];
+    if (_window.collectionBehavior != desired) {
+        _window.collectionBehavior = desired;
+    }
 }
 
 - (void)setInteractionMode:(OverlayInteractionMode)mode {
@@ -83,6 +98,7 @@
 
 - (void)close {
     [_window orderOut:nil];
+    _window.contentView = nil;
     [_window close];
 }
 
@@ -101,6 +117,10 @@
     NSInteger _frameCount;
     OverlayInteractionMode _currentMode;
     id _globalClickMonitor;
+    BOOL _lowPowerActive;
+    BOOL _fullscreenDetected;
+    BOOL _wasAutoPaused;
+    NSString *_lastStatusTooltip;
 }
 
 - (void)startFrameLoop {
@@ -158,8 +178,48 @@
                                              selector:@selector(screensChanged:)
                                                  name:NSApplicationDidChangeScreenParametersNotification
                                                object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(powerStateChanged:)
+                                                 name:NSProcessInfoPowerStateDidChangeNotification
+                                               object:nil];
+    _lowPowerActive = [NSProcessInfo processInfo].lowPowerModeEnabled;
+    [self updateStatusIconActive:[SnowSettings shared].isEnabled reason:nil];
+
+    // Friendly one-time discoverability hint from the desktop cat on first launch!
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    if (![d boolForKey:@"solstice_seen_cat_tip"]) {
+        [d setBool:YES forKey:@"solstice_seen_cat_tip"];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            for (ScreenOverlay *ov in self->_overlays) {
+                if (ov.scene.isPrimaryScreen && [SnowSettings shared].showCat) {
+                    [ov.scene catReactWithBubble:@"Pet or drag me! 🐾" happy:YES];
+                }
+            }
+        });
+    }
 
     [self startFrameLoop];
+}
+
+- (void)powerStateChanged:(NSNotification *)note {
+    BOOL lp = [NSProcessInfo processInfo].lowPowerModeEnabled;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        self->_lowPowerActive = lp;
+    });
+}
+
+- (void)updateStatusIconActive:(BOOL)active reason:(NSString *)reason {
+    NSStatusBarButton *btn = _statusItem.button;
+    if (!btn) return;
+    btn.appearsDisabled = !active;
+    NSString *tip = active
+        ? @"Solstice — Left-click for menu, Right-click to Pause"
+        : (reason ? [NSString stringWithFormat:@"Solstice (Paused: %@) — Right-click to toggle", reason]
+                  : @"Solstice (Paused) — Right-click to Resume");
+    if (![_lastStatusTooltip isEqualToString:tip]) {
+        _lastStatusTooltip = tip;
+        btn.toolTip = tip;
+    }
 }
 
 - (void)applicationWillTerminate:(NSNotification *)notification {
@@ -184,6 +244,7 @@
     }
     _statusItem.button.target = self;
     _statusItem.button.action = @selector(togglePopover:);
+    [_statusItem.button sendActionOn:(NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp)];
 
     PopoverViewController *vc = [[PopoverViewController alloc] init];
     __weak typeof(self) weakSelf = self;
@@ -238,9 +299,6 @@
     vc.onResetDefaults = ^{
         [weakSelf resetAllDefaults];
     };
-    vc.onShakeAll = ^{
-        [weakSelf shakeAll];
-    };
     vc.onClearSnow = ^{
         [weakSelf clearSnowOnly];
     };
@@ -278,6 +336,19 @@
 }
 
 - (void)togglePopover:(id)sender {
+    NSEvent *ev = [NSApp currentEvent];
+    BOOL quickPauseToggle = (ev.type == NSEventTypeRightMouseUp) ||
+                            ((ev.modifierFlags & NSEventModifierFlagOption) != 0);
+    if (quickPauseToggle) {
+        if (_popover.isShown) [_popover performClose:sender];
+        if (_currentMode != OverlayModeNone) [self exitInteractionMode];
+        SnowSettings *s = [SnowSettings shared];
+        s.isEnabled = !s.isEnabled;
+        [s save];
+        [[WinterAudioEngine shared] applySettings:s];
+        [self updateStatusIconActive:s.isEnabled reason:nil];
+        return;
+    }
     if (_currentMode != OverlayModeNone) {
         [self exitInteractionMode];
     }
@@ -462,8 +533,27 @@
 }
 
 - (void)screensChanged:(NSNotification *)note {
-    [self rebuildOverlays];
-    [self startFrameLoop];
+    // Ignore HDR headroom / color-profile notifications when screen count & frames didn't change
+    // (preserves snowdrifts, snowmen & cat and avoids unnecessary window teardown!).
+    NSArray<NSScreen *> *screens = [NSScreen screens];
+    BOOL geometryChanged = (screens.count != _overlays.count);
+    if (!geometryChanged) {
+        for (NSUInteger i = 0; i < screens.count; i++) {
+            if (!NSEqualRects(screens[i].frame, _overlays[i].screen.frame)) {
+                geometryChanged = YES;
+                break;
+            }
+        }
+    }
+    if (!geometryChanged) return;
+
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        AppDelegate *s = weakSelf;
+        if (!s) return;
+        [s rebuildOverlays];
+        [s startFrameLoop];
+    });
 }
 
 - (void)rebuildOverlays {
@@ -534,38 +624,109 @@
     CGFloat mouseQuartzY = primaryHeight - mouseCocoa.y;
 
     SnowSettings *settings = [SnowSettings shared];
-    if (!settings.isEnabled) {
-        if (_currentMode != OverlayModeNone) {
-            [self exitInteractionMode];
-        }
-        [[MiniGamesWindowController shared] closePanel];
-        for (ScreenOverlay *ov in _overlays) {
-            if (ov.window.isVisible) {
-                [ov.window orderOut:nil];
-            }
-        }
-        return;
-    }
 
-    // Ensure overlays are visible when Master switch is ON
-    for (ScreenOverlay *ov in _overlays) {
-        if (!ov.window.isVisible) {
-            [ov.window setFrame:ov.screen.frame display:YES];
-            [ov.window orderFrontRegardless];
-            [ov.view invalidateStaticLayer];
-        }
-    }
-
-    // Poll WindowServer once every 3 frames (~20 Hz) and share across all screens!
+    // Check fullscreen & Low Power Smart Pause (~every 20 frames for fullscreen to keep CPU tiny)
     BOOL shouldPollWindows = ((_frameCount % 3) == 0);
     NSArray<NSDictionary *> *sharedWindowInfo = nil;
-    if (shouldPollWindows) {
+    if (settings.isEnabled && (shouldPollWindows || (_frameCount % 20 == 0))) {
         CFArrayRef rawList = CGWindowListCopyWindowInfo(
             kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
             kCGNullWindowID
         );
         if (rawList) {
             sharedWindowInfo = (__bridge_transfer NSArray<NSDictionary *> *)rawList;
+        }
+        if (settings.pauseInFullscreen && sharedWindowInfo && (_frameCount % 15 == 0)) {
+            BOOL fsFound = NO;
+            pid_t myPID = [NSProcessInfo processInfo].processIdentifier;
+            for (NSDictionary *info in sharedWindowInfo) {
+                NSInteger layer = [info[(__bridge NSString *)kCGWindowLayer] integerValue];
+                if (layer != 0) continue;
+                pid_t ownerPID = [info[(__bridge NSString *)kCGWindowOwnerPID] intValue];
+                if (ownerPID == myPID) continue;
+                NSString *owner = info[(__bridge NSString *)kCGWindowOwnerName] ?: @"";
+                if ([owner isEqualToString:@"Dock"] ||
+                    [owner isEqualToString:@"Finder"] ||
+                    [owner isEqualToString:@"Window Server"] ||
+                    [owner isEqualToString:@"Control Center"] ||
+                    [owner hasPrefix:@"Wallpaper"]) continue;
+                CGRect wb = CGRectZero;
+                CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)info[(__bridge NSString *)kCGWindowBounds], &wb);
+                for (ScreenOverlay *ov in _overlays) {
+                    CGFloat sLeft = NSMinX(ov.screen.frame);
+                    CGFloat sTop = primaryHeight - NSMaxY(ov.screen.frame);
+                    CGFloat sW = NSWidth(ov.screen.frame);
+                    CGFloat sH = NSHeight(ov.screen.frame);
+                    // Covers full screen including top menu bar -> fullscreen app/video/game!
+                    if (wb.origin.x <= sLeft + 2.0 && wb.origin.y <= sTop + 2.0 &&
+                        wb.size.width >= sW - 2.0 && wb.size.height >= sH - 2.0) {
+                        fsFound = YES;
+                        break;
+                    }
+                }
+                if (fsFound) break;
+            }
+            _fullscreenDetected = fsFound;
+        } else if (!settings.pauseInFullscreen) {
+            _fullscreenDetected = NO;
+        }
+    }
+
+    BOOL lowPowerPaused = (settings.pauseOnLowPower && _lowPowerActive);
+    BOOL fullscreenPaused = (settings.pauseInFullscreen && _fullscreenDetected);
+    BOOL autoPaused = settings.isEnabled && (lowPowerPaused || fullscreenPaused);
+
+    if (!settings.isEnabled || autoPaused) {
+        NSString *reason = !settings.isEnabled ? nil : (fullscreenPaused ? @"Fullscreen" : @"Low Power");
+        [self updateStatusIconActive:NO reason:reason];
+        if (!settings.isEnabled) {
+            if (_currentMode != OverlayModeNone) [self exitInteractionMode];
+            [[MiniGamesWindowController shared] closePanel];
+        }
+        if (autoPaused && !_wasAutoPaused) {
+            _wasAutoPaused = YES;
+            [[WinterAudioEngine shared] stop];
+        }
+        for (ScreenOverlay *ov in _overlays) {
+            [ov applyFullscreenBehavior:settings.pauseInFullscreen];
+            if (ov.window.isVisible && ov.window.alphaValue > 0.05) {
+                NSWindow *win = ov.window;
+                [NSAnimationContext runAnimationGroup:^(NSAnimationContext *ctx) {
+                    ctx.duration = 0.20;
+                    win.animator.alphaValue = 0.0;
+                } completionHandler:^{
+                    SnowSettings *cur = [SnowSettings shared];
+                    BOOL stillPaused = !cur.isEnabled || (cur.pauseOnLowPower && self->_lowPowerActive) || (cur.pauseInFullscreen && self->_fullscreenDetected);
+                    if (stillPaused) {
+                        [win orderOut:nil];
+                    }
+                }];
+            }
+        }
+        return;
+    }
+
+    if (_wasAutoPaused) {
+        _wasAutoPaused = NO;
+        [[WinterAudioEngine shared] applySettings:settings];
+    }
+    [self updateStatusIconActive:YES reason:nil];
+
+    // Ensure overlays fade in smoothly when active
+    for (ScreenOverlay *ov in _overlays) {
+        [ov applyFullscreenBehavior:settings.pauseInFullscreen];
+        if (!ov.window.isVisible) {
+            [ov.window setFrame:ov.screen.frame display:YES];
+            ov.window.alphaValue = 0.0;
+            [ov.window orderFrontRegardless];
+            [ov.view invalidateStaticLayer];
+            NSWindow *win = ov.window;
+            [NSAnimationContext runAnimationGroup:^(NSAnimationContext *ctx) {
+                ctx.duration = 0.22;
+                win.animator.alphaValue = 1.0;
+            } completionHandler:nil];
+        } else if (ov.window.alphaValue < 0.99) {
+            ov.window.alphaValue = 1.0;
         }
     }
 
