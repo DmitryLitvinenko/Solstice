@@ -69,12 +69,10 @@ typedef struct {
     float bellsTotal;
     double bellOsc1, bellOsc2, bellOsc3;
 
-    // Snowplow diesel chug + snow scrape one-shot
+    // Winter Express Steam Train one-shot (warm "Choo-Choo" brass whistle + rhythmic rail clack + steam chuff!)
     float plowTimeLeft;
     float plowTotal;
-    double plowPhase;
-    double plowChugPhase;
-    float plowEngLp;
+    double whistlePh1, whistlePh2, whistlePh3;
     float plowScrapeLp;
     float plowScrapeBp;
 
@@ -363,9 +361,11 @@ static void triggerBell(SynthState *st, float freq, float amp, float pan) {
             st->bellsTimeLeft = 2.8f;
         }
         if (atomic_exchange(&st->triggerPlow, 0)) {
-            st->plowTotal = 6.2f;
-            st->plowTimeLeft = 6.2f;
-            st->plowEngLp = 0.0f;
+            st->plowTotal = 7.4f;
+            st->plowTimeLeft = 7.4f;
+            st->whistlePh1 = 0.0;
+            st->whistlePh2 = 0.0;
+            st->whistlePh3 = 0.0;
             st->plowScrapeLp = 0.0f;
             st->plowScrapeBp = 0.0f;
         }
@@ -472,29 +472,54 @@ static void triggerBell(SynthState *st, float freq, float amp, float pan) {
                 R += metallic * (0.5f + pan * 0.5f);
             }
 
-            // 5. Mini Snowplow diesel chug + crunchy snow-blade scrape (pans left-to-right!)
+            // 5. Cozy Polar Express Steam Train: dual brass whistle ("Choo-Choo!") + gentle rail clack + soft steam chuffs!
             if (st->plowTimeLeft > 0.0f) {
                 st->plowTimeLeft -= invSr;
                 float u = 1.0f - (st->plowTimeLeft / MAX(0.1f, st->plowTotal));
-                float env = MIN(1.0f, u / 0.10f) * MIN(1.0f, (1.0f - u) / 0.14f);
-                st->plowPhase += 52.0 * (double)invSr * twoPi;
-                st->plowChugPhase += 13.5 * (double)invSr * twoPi;
-                if (st->plowPhase > twoPi) st->plowPhase -= twoPi;
-                if (st->plowChugPhase > twoPi) st->plowChugPhase -= twoPi;
-                float chug = 0.60f + 0.40f * sinf((float)st->plowChugPhase);
-                float rawEng = (sinf((float)st->plowPhase) * 0.55f +
-                                sinf((float)(st->plowPhase * 2.0)) * 0.30f +
-                                sinf((float)(st->plowPhase * 3.0)) * 0.15f) * chug;
-                st->plowEngLp += 0.045f * (rawEng - st->plowEngLp);
-                // Soft crunchy snow-scraping texture
+                float tSec = u * st->plowTotal;
+                float fade = MIN(1.0f, u / 0.08f) * MIN(1.0f, (1.0f - u) / 0.14f);
+
+                // (a) Warm dual-toot vintage brass steam whistle ("Choo-Choo!") at 0.25..0.85s and 1.15..2.05s
+                float wEnv = 0.0f;
+                if (tSec > 0.25f && tSec < 0.85f) {
+                    float wu = (tSec - 0.25f) / 0.60f;
+                    wEnv = sinf(wu * 3.14159265f);
+                } else if (tSec > 1.15f && tSec < 2.05f) {
+                    float wu = (tSec - 1.15f) / 0.90f;
+                    wEnv = sinf(wu * 3.14159265f);
+                }
+                float whistle = 0.0f;
+                if (wEnv > 0.001f) {
+                    // Warm nostalgic F-major train chord (F4 + A4 + C5) with soft airy breath
+                    float pitchBend = 1.0f - 0.015f * (1.0f - wEnv);
+                    st->whistlePh1 += 349.23 * (double)pitchBend * (double)invSr * twoPi;
+                    st->whistlePh2 += 440.00 * (double)pitchBend * (double)invSr * twoPi;
+                    st->whistlePh3 += 523.25 * (double)pitchBend * (double)invSr * twoPi;
+                    if (st->whistlePh1 > twoPi) st->whistlePh1 -= twoPi;
+                    if (st->whistlePh2 > twoPi) st->whistlePh2 -= twoPi;
+                    if (st->whistlePh3 > twoPi) st->whistlePh3 -= twoPi;
+                    whistle = (sinf((float)st->whistlePh1) * 0.45f +
+                               sinf((float)st->whistlePh2) * 0.33f +
+                               sinf((float)st->whistlePh3) * 0.22f) * wEnv * 0.19f;
+                }
+
+                // (b) Rhythmic soft steam chuffs ("ch-ch-ch-ch") + classic rail clack ("tu-dum... tu-dum...")
+                float chuffPos = fmodf(tSec * 3.6f, 1.0f);
+                float chuffEnv = expf(-chuffPos * 6.5f) * 0.72f + 0.12f;
+                float railCycle = fmodf(tSec * 1.15f, 1.0f);
+                float clack = (expf(-fabsf(railCycle - 0.10f) * 65.0f) +
+                               expf(-fabsf(railCycle - 0.24f) * 65.0f)) * 0.45f;
+
                 float wNoise = fastRandSigned(&st->sfxRng);
-                st->plowScrapeLp += 0.14f * (wNoise - st->plowScrapeLp);
-                st->plowScrapeBp += 0.035f * (st->plowScrapeLp - st->plowScrapeBp);
-                float scrape = (st->plowScrapeLp - st->plowScrapeBp) * (0.55f + 0.45f * chug) * 0.32f;
-                float plowSig = (st->plowEngLp * 0.34f + scrape) * env * sfxVol;
-                float pan = (u * 2.0f - 1.0f) * 0.72f;
-                L += plowSig * (0.5f - pan * 0.5f);
-                R += plowSig * (0.5f + pan * 0.5f);
+                st->plowScrapeLp += 0.16f * (wNoise - st->plowScrapeLp);
+                st->plowScrapeBp += 0.04f * (st->plowScrapeLp - st->plowScrapeBp);
+                float steamAndRails = (st->plowScrapeLp - st->plowScrapeBp) * (chuffEnv * 0.26f) +
+                                      st->plowScrapeBp * (clack * 0.55f);
+
+                float trainSig = (whistle + steamAndRails * fade) * sfxVol;
+                float pan = (u * 2.0f - 1.0f) * 0.70f;
+                L += trainSig * (0.5f - pan * 0.5f);
+                R += trainSig * (0.5f + pan * 0.5f);
             }
 
             // 6. Swirling Snow Tornado wind whoosh
@@ -588,7 +613,7 @@ static void triggerBell(SynthState *st, float freq, float amp, float pan) {
     if (!atomic_load(&_state.sfxEnabled)) return;
     [self ensureStartedForSFX];
     atomic_store(&_state.triggerPlow, 1);
-    [self scheduleIdlePauseIfAmbientOff:6.8];
+    [self scheduleIdlePauseIfAmbientOff:7.8];
 }
 
 - (void)playTornadoWhoosh {

@@ -718,17 +718,17 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
         if (_isPrimaryScreen) [[WinterAudioEngine shared] playSleighBells];
     }
 
-    // 3. Launch the snowplow cleanly from off-screen along the bottom of the screen!
+    // 3. Launch the Winter Snowplow Express Train cleanly from off-screen along the bottom!
     if (![self hasPlowOnWindowID:0]) {
         SnowPlow *p = [[SnowPlow alloc] init];
         p.windowID = 0;
         p.dir = 1.0;
         p.minX = 0.0;
         p.maxX = _bounds.width;
-        p.offsetX = -45.0;
-        p.x = -45.0;
+        p.offsetX = -50.0;
+        p.x = -50.0;
         p.baseY = _bounds.height;
-        p.speed = 148.0;
+        p.speed = 142.0;
         p.bladeScale = 1.0 + MIN(1.0, MAX(0.0, ([physics.bottomDrift maxCurrentHeight] - 12.0) / 80.0));
         [_plows addObject:p];
         if (_isPrimaryScreen) [[WinterAudioEngine shared] playSnowplowEngine];
@@ -1134,7 +1134,7 @@ static inline CGFloat wsRandRange(CGFloat lo, CGFloat hi) {
             }
         }
 
-        if ((p.dir > 0 && p.x > p.maxX + 42.0) || (p.dir < 0 && p.x < p.minX - 42.0)) {
+        if ((p.dir > 0 && p.x > p.maxX + 300.0) || (p.dir < 0 && p.x < p.minX - 300.0)) {
             if (p.bladeSnowLoad > 2.0) {
                 [self burstSnowAt:CGPointMake(p.x + p.dir * 26.0, p.baseY - 12.0)
                             count:MIN(32, (NSInteger)(p.bladeSnowLoad * 1.4))

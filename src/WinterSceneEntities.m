@@ -57,8 +57,8 @@
             self.state = CatStatePouncing;
             self.vy = -275.0;
             self.stateTimer = 1.25;
-            self.bubbleText = @"Hop! 🚜";
-            self.bubbleTimer = 1.4;
+            self.bubbleText = @"Choo-choo! 🚂";
+            self.bubbleTimer = 1.5;
             if (burstBlock) burstBlock(CGPointMake(self.x, self.y - 3.0), 7, self.windowID);
         }
     }

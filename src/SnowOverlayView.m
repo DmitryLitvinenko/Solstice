@@ -233,7 +233,7 @@
         r = CGRectUnion(r, CGRectMake(sm.x - 65.0, sm.baseY - 145.0, 130.0, 160.0));
     }
     for (SnowPlow *p in _scene.plows) {
-        r = CGRectUnion(r, CGRectMake(p.x - 120.0, p.baseY - 105.0, 240.0, 125.0));
+        r = CGRectUnion(r, CGRectMake(p.x - 320.0, p.baseY - 125.0, 460.0, 145.0));
     }
     for (SnowHelicopter *h in _scene.helicopters) {
         r = CGRectUnion(r, CGRectMake(h.x - 145.0, h.y - 60.0, 345.0, 175.0));

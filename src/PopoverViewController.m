@@ -271,9 +271,9 @@ static const CGFloat kContentWidth = 296.0;
     [s addArrangedSubview:[self makeDivider]];
     [s addArrangedSubview:[self makeSectionLabel:@"Quick Actions"]];
 
-    NSButton *plowMainBtn = [NSButton buttonWithTitle:@"🚜 Plow Snow" target:self action:@selector(plowClicked:)];
+    NSButton *plowMainBtn = [NSButton buttonWithTitle:@"🚂 Snow Express" target:self action:@selector(plowClicked:)];
     plowMainBtn.bezelStyle = NSBezelStyleRounded;
-    plowMainBtn.toolTip = @"Send mini snowplows to clear drifts from windows & dock";
+    plowMainBtn.toolTip = @"Send Santa's sleigh over the Dock & the Winter Snowplow Express along the bottom";
     NSButton *tornadoBtn = [NSButton buttonWithTitle:@"🌪️ Tornado" target:self action:@selector(tornadoClicked:)];
     tornadoBtn.bezelStyle = NSBezelStyleRounded;
     tornadoBtn.toolTip = @"Unleash a winter whirlwind that swirls falling snow";
