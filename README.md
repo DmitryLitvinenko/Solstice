@@ -1,10 +1,10 @@
-# ✨ Solstice for Mac (v1.1.1 — Winter Edition)
+# ✨ Solstice for Mac (v1.1.2 — Winter Edition)
 
 A lightweight, free, native macOS seasonal atmosphere overlay written in Objective-C (`Cocoa` + `Metal` + `CoreGraphics` + `AVFoundation`). Starting with **Winter Edition**: enjoy hardware-accelerated falling snow across all displays, opaque wind-sculpted snowdrifts on open windows and the Dock, a Polar Express-style winter snowplow train with cozy lit carriages (which your desktop cat can hop onto and ride!), Santa's sleigh with 4 galloping reindeer sweeping snow off the Dock, elastic string lights, a wind-swaying Christmas tree, a snow-free floating **Winter Mini-Games** window, independent ambient music & zero-echo procedural sound effects, and Smart Pause for fullscreen apps & Low Power Mode — all in a Universal binary with zero external dependencies.
 
 ---
 
-## ✨ Features (v1.1.1 — Winter)
+## ✨ Features (v1.1.2 — Winter)
 
 - **⚡ Metal GPU Snow & Smart Pause** — instanced GPU particle rendering (`CAMetalLayer`) with `CADisplayLink` vsync pacing, split static/dynamic dirty-rect layers, adaptive external-monitor FPS, smooth fade-in/out on pause, and **Smart Pause** that automatically pauses over fullscreen videos/presentations/games and during macOS **Low Power Mode**. Right-click (or `⌥ + Click`) the menu bar **❄️** icon for instant pause/resume. Requires **no Screen Recording or Accessibility permissions**.
 - **🚂 Winter Snowplow Express & Santa's Sleigh** — clicking **🚂 Snow Express** shakes upper-window snow downward, flies **Santa's sleigh with 4 galloping reindeer (led by Rudolph) & twinkling garland** over the Dock with billowing frost-mist gusts, and rolls a classic **Polar Express steam snowplow train** (charcoal iron, deep burgundy & warm lit passenger carriages) along the bottom of the screen!
@@ -40,7 +40,7 @@ Click the **❄️** icon in the macOS menu bar *(Right-click or `⌥ + Click` t
 
 Works natively on **Apple Silicon (M1 / M2 / M3 / M4)** and **Intel Macs** (Universal Binary).
 
-1. Download **`Solstice-macOS-universal.zip`** from the [v1.1.1 Release Page](https://github.com/DmitryLitvinenko/Solstice/releases/tag/v1.1.1).
+1. Download **`Solstice-macOS-universal.zip`** from the [v1.1.2 Release Page](https://github.com/DmitryLitvinenko/Solstice/releases/tag/v1.1.2).
 2. Double-click the `.zip` file to unpack **`Solstice.app`**.
 3. Drag **`Solstice.app`** into your **`/Applications`** folder.
 4. Launch **`Solstice.app`** — a **❄️** icon will appear in your top menu bar.

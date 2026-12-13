@@ -49,8 +49,9 @@
         _audioVolume = [d objectForKey:@"snow_audioVolume"] ? [d doubleForKey:@"snow_audioVolume"] : 0.45;
         _soundEffectsEnabled = [d objectForKey:@"snow_soundEffectsEnabled"] ? [d boolForKey:@"snow_soundEffectsEnabled"] : NO;
         _activePresetIndex = [d objectForKey:@"snow_activePresetIndex"] ? [d integerForKey:@"snow_activePresetIndex"] : 0;
-        _pauseInFullscreen = [d objectForKey:@"snow_pauseInFullscreen"] ? [d boolForKey:@"snow_pauseInFullscreen"] : YES;
-        _pauseOnLowPower = [d objectForKey:@"snow_pauseOnLowPower"] ? [d boolForKey:@"snow_pauseOnLowPower"] : YES;
+        // Opt-in Smart Pause defaults (NO) so overlays ALWAYS appear cleanly out of the box on every macOS version!
+        _pauseInFullscreen = [d objectForKey:@"snow_pauseInFullscreen_v2"] ? [d boolForKey:@"snow_pauseInFullscreen_v2"] : NO;
+        _pauseOnLowPower = [d objectForKey:@"snow_pauseOnLowPower_v2"] ? [d boolForKey:@"snow_pauseOnLowPower_v2"] : NO;
     }
     return self;
 }
@@ -181,8 +182,8 @@
     [d setDouble:self.audioVolume forKey:@"snow_audioVolume"];
     [d setBool:self.soundEffectsEnabled forKey:@"snow_soundEffectsEnabled"];
     [d setInteger:self.activePresetIndex forKey:@"snow_activePresetIndex"];
-    [d setBool:self.pauseInFullscreen forKey:@"snow_pauseInFullscreen"];
-    [d setBool:self.pauseOnLowPower forKey:@"snow_pauseOnLowPower"];
+    [d setBool:self.pauseInFullscreen forKey:@"snow_pauseInFullscreen_v2"];
+    [d setBool:self.pauseOnLowPower forKey:@"snow_pauseOnLowPower_v2"];
 }
 
 @end

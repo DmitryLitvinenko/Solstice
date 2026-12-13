@@ -366,9 +366,10 @@ static NSString *const kSnowShaderSource = @""
     NSUInteger _bufferIndex;
     BOOL _isClear;
     CGSize _lastDrawableSize;
+    NSInteger _consecutiveNilDrawables;
 }
 
-- (CALayer *)makeBackingLayer {
+- (CAMetalLayer *)buildMetalLayer {
     CAMetalLayer *layer = [CAMetalLayer layer];
     MetalSharedResources *res = [MetalSharedResources shared];
     if (res.device) {
@@ -377,27 +378,39 @@ static NSString *const kSnowShaderSource = @""
         layer.framebufferOnly = YES;
         layer.opaque = NO;
         layer.backgroundColor = [NSColor clearColor].CGColor;
+        CGColorSpaceRef srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        if (srgb) {
+            layer.colorspace = srgb;
+            CGColorSpaceRelease(srgb);
+        }
+        if (@available(macOS 10.15, *)) {
+            layer.wantsExtendedDynamicRangeContent = NO;
+        }
         layer.presentsWithTransaction = NO;
-        layer.displaySyncEnabled = NO; // CADisplayLink already vsync-paces frames; prevents cross-monitor nextDrawable stalls!
-        layer.maximumDrawableCount = 2;
+        layer.displaySyncEnabled = NO;
+        layer.maximumDrawableCount = 3; // 3 prevents drawable starvation on newer macOS compositors
         layer.allowsNextDrawableTimeout = YES;
     }
-    _metalLayer = layer;
     return layer;
 }
 
-- (BOOL)wantsUpdateLayer { return YES; }
 - (BOOL)isOpaque { return NO; }
 - (NSView *)hitTest:(NSPoint)point { return nil; }
 
 - (instancetype)initWithFrame:(NSRect)frameRect {
     self = [super initWithFrame:frameRect];
     if (self) {
-        self.wantsLayer = YES;
-        self.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
         MetalSharedResources *res = [MetalSharedResources shared];
-        _metalAvailable = (res.device != nil && res.pipeline != nil && res.atlas != nil);
+        BOOL disableMetal = [[NSUserDefaults standardUserDefaults] boolForKey:@"snow_disableMetal"];
+        _metalAvailable = (!disableMetal && res.device != nil && res.pipeline != nil && res.atlas != nil);
         if (_metalAvailable) {
+            // Explicit Apple layer-hosting pattern: set self.layer BEFORE self.wantsLayer = YES
+            // so AppKit NEVER replaces our CAMetalLayer or resets opaque=NO across macOS versions!
+            _metalLayer = [self buildMetalLayer];
+            self.layer = _metalLayer;
+            self.wantsLayer = YES;
+            self.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+
             NSUInteger bufSize = (NSUInteger)kMaxMetalInstances * sizeof(MetalSnowInstance);
             for (int i = 0; i < 3; i++) {
                 _instanceBuffers[i] = [res.device newBufferWithLength:bufSize options:MTLResourceStorageModeShared];
@@ -405,12 +418,14 @@ static NSString *const kSnowShaderSource = @""
             [self syncDrawableSize];
         }
         _isClear = NO;
+        _consecutiveNilDrawables = 0;
     }
     return self;
 }
 
 - (void)syncDrawableSize {
     if (!_metalLayer) return;
+    _metalLayer.frame = self.bounds;
     CGFloat scale = self.window.backingScaleFactor;
     if (scale <= 0.0) scale = [NSScreen mainScreen].backingScaleFactor;
     if (scale <= 0.0) scale = 2.0;
@@ -451,7 +466,18 @@ static NSString *const kSnowShaderSource = @""
 
     @autoreleasepool {
         id<CAMetalDrawable> drawable = [_metalLayer nextDrawable];
-        if (!drawable) return;
+        if (!drawable) {
+            _consecutiveNilDrawables++;
+            // If Metal drawables fail repeatedly (e.g. VM or future macOS compositor quirk),
+            // cleanly fall back to the CoreGraphics snow sprite renderer!
+            if (_consecutiveNilDrawables >= 15) {
+                NSLog(@"[Solstice Metal] Repeated nil drawables — switching to CoreGraphics fallback.");
+                _metalAvailable = NO;
+                self.hidden = YES;
+            }
+            return;
+        }
+        _consecutiveNilDrawables = 0;
 
         MetalSharedResources *res = [MetalSharedResources shared];
         id<MTLCommandBuffer> cmdBuf = [res.queue commandBuffer];
