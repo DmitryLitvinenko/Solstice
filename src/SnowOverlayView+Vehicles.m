@@ -268,38 +268,12 @@
     CGContextRestoreGState(ctx);
 }
 
-#pragma mark - Winter Express Snowplow Train (Locomotive + Cozy Lit Carriages)
-
-- (void)drawTrainGarlandFromX:(CGFloat)x1 toX:(CGFloat)x2 y:(CGFloat)y droop:(CGFloat)droop count:(int)count phase:(CGFloat)phase inContext:(CGContextRef)ctx {
-    CGContextSetRGBStrokeColor(ctx, 0.14, 0.34, 0.18, 0.92);
-    CGContextSetLineWidth(ctx, 1.15);
-    CGContextMoveToPoint(ctx, x1, y);
-    CGContextAddQuadCurveToPoint(ctx, (x1 + x2) * 0.5, y + droop, x2, y);
-    CGContextStrokePath(ctx);
-
-    static const CGFloat bulbs[5][3] = {
-        {1.0, 0.28, 0.28}, {1.0, 0.86, 0.24}, {0.30, 0.94, 0.56},
-        {0.38, 0.82, 1.0}, {1.0, 0.46, 0.82}
-    };
-    for (int i = 0; i < count; i++) {
-        CGFloat u = ((CGFloat)i + 0.5) / (CGFloat)count;
-        CGFloat inv = 1.0 - u;
-        CGFloat bx = inv * inv * x1 + 2.0 * inv * u * ((x1 + x2) * 0.5) + u * u * x2;
-        CGFloat by = inv * inv * y  + 2.0 * inv * u * (y + droop)        + u * u * y + 1.1;
-        CGFloat pulse = 0.58 + 0.42 * sin(phase * 0.85 + i * 1.3);
-        const CGFloat *c = bulbs[i % 5];
-        CGContextSetRGBFillColor(ctx, c[0], c[1], c[2], 0.38 * pulse);
-        CGContextFillEllipseInRect(ctx, CGRectMake(bx - 3.3, by - 3.3, 6.6, 6.6));
-        CGContextSetRGBFillColor(ctx, c[0], c[1], c[2], 0.98);
-        CGContextFillEllipseInRect(ctx, CGRectMake(bx - 1.4, by - 1.4, 2.8, 2.8));
-    }
-}
+#pragma mark - Winter Express Snowplow Train (Cozy Polar Express Style)
 
 - (void)drawTrainCarriageAtX:(CGFloat)cx
-                        bodyR:(CGFloat)br bodyG:(CGFloat)bg bodyB:(CGFloat)bb
-                        phase:(CGFloat)phase
-                   wheelPhase:(CGFloat)wheelPhase
-                    inContext:(CGContextRef)ctx {
+                       bodyR:(CGFloat)br bodyG:(CGFloat)bg bodyB:(CGFloat)bb
+                  wheelPhase:(CGFloat)wheelPhase
+                   inContext:(CGContextRef)ctx {
     CGFloat w = 74.0;
     CGFloat left = cx - w * 0.5;
 
@@ -317,9 +291,9 @@
     CGContextFillPath(ctx);
     CGPathRelease(body);
 
-    // Classic golden holiday stripe along the lower side
-    CGContextSetRGBFillColor(ctx, 0.95, 0.78, 0.26, 0.90);
-    CGContextFillRect(ctx, CGRectMake(left + 1.5, -13.5, w - 3.0, 2.0));
+    // Subtle antique brass pinstripe along the lower side
+    CGContextSetRGBFillColor(ctx, 0.82, 0.68, 0.34, 0.78);
+    CGContextFillRect(ctx, CGRectMake(left + 1.5, -13.2, w - 3.0, 1.5));
 
     // Iron undercarriage frame
     CGContextSetRGBFillColor(ctx, 0.16, 0.18, 0.22, 1.0);
@@ -341,10 +315,10 @@
         CGContextAddPath(ctx, winP);
         CGContextFillPath(ctx);
 
-        // Subtle cozy curtain drape on left & right corners of window
-        CGContextSetRGBFillColor(ctx, 0.74, 0.22, 0.18, 0.65);
-        CGContextFillRect(ctx, CGRectMake(wx, wy, 2.2, wh * 0.65));
-        CGContextFillRect(ctx, CGRectMake(wx + ww - 2.2, wy, 2.2, wh * 0.65));
+        // Subtle warm dark curtain trim on left & right edges of window
+        CGContextSetRGBFillColor(ctx, 0.34, 0.16, 0.12, 0.52);
+        CGContextFillRect(ctx, CGRectMake(wx, wy, 2.0, wh * 0.62));
+        CGContextFillRect(ctx, CGRectMake(wx + ww - 2.0, wy, 2.0, wh * 0.62));
 
         // Crisp dark window frame & cross mullion
         CGContextSetRGBStrokeColor(ctx, 0.36, 0.22, 0.10, 0.88);
@@ -369,10 +343,6 @@
     CGContextFillPath(ctx);
     CGPathRelease(snowCap);
 
-    // Twinkling Christmas garland scalloped along the carriage eaves!
-    [self drawTrainGarlandFromX:(left + 2.0) toX:cx y:-29.5 droop:4.2 count:4 phase:phase inContext:ctx];
-    [self drawTrainGarlandFromX:cx toX:(left + w - 2.0) y:-29.5 droop:4.2 count:4 phase:(phase + 1.5) inContext:ctx];
-
     // Two bogie wheel pairs underneath
     const CGFloat bogieX[4] = { cx - 26.0, cx - 15.0, cx + 15.0, cx + 26.0 };
     for (int k = 0; k < 4; k++) {
@@ -395,9 +365,9 @@
     CGContextTranslateCTM(ctx, p.x, p.baseY);
     CGContextScaleCTM(ctx, p.dir * 1.24, 1.24);
 
-    // 1. Two cozy lit holiday passenger carriages trailing smoothly behind the locomotive!
-    [self drawTrainCarriageAtX:-166.0 bodyR:0.12 bodyG:0.34 bodyB:0.22 phase:(p.beaconPhase + 2.0) wheelPhase:p.wheelPhase inContext:ctx];
-    [self drawTrainCarriageAtX:-84.0  bodyR:0.54 bodyG:0.11 bodyB:0.15 phase:p.beaconPhase         wheelPhase:p.wheelPhase inContext:ctx];
+    // 1. Two matching classic dark-burgundy passenger carriages with warm glowing windows!
+    [self drawTrainCarriageAtX:-166.0 bodyR:0.30 bodyG:0.13 bodyB:0.15 wheelPhase:p.wheelPhase inContext:ctx];
+    [self drawTrainCarriageAtX:-84.0  bodyR:0.34 bodyG:0.14 bodyB:0.16 wheelPhase:p.wheelPhase inContext:ctx];
 
     // 2. Billowing translucent white steam puffs drifting up & back from the chimney!
     for (int s = 0; s < 6; s++) {
@@ -446,9 +416,9 @@
     CGContextSetRGBFillColor(ctx, 1.0, 0.95, 0.70, 1.0);
     CGContextFillEllipseInRect(ctx, CGRectMake(21.5, -23.0, 4.8, 4.8));
 
-    // 4. Crimson Engineer Cab with warm glowing arched window & snowy roof!
+    // 4. Matching Deep Burgundy Engineer Cab with warm glowing window & snowy roof!
     CGPathRef cab = CGPathCreateWithRoundedRect(CGRectMake(-40.0, -33.0, 25.0, 24.5), 2.5, 2.5, NULL);
-    CGContextSetRGBFillColor(ctx, 0.68, 0.12, 0.16, 1.0);
+    CGContextSetRGBFillColor(ctx, 0.34, 0.14, 0.16, 1.0);
     CGContextAddPath(ctx, cab);
     CGContextFillPath(ctx);
     CGPathRelease(cab);
@@ -478,15 +448,11 @@
     CGContextFillPath(ctx);
     CGPathRelease(cabSnow);
 
-    // Twinkling Christmas garland draped along the cab & boiler!
-    [self drawTrainGarlandFromX:-40.0 toX:-14.0 y:-32.0 droop:3.2 count:3 phase:(p.beaconPhase + 0.6) inContext:ctx];
-    [self drawTrainGarlandFromX:-14.0 toX:20.0  y:-23.5 droop:4.5 count:5 phase:(p.beaconPhase + 1.8) inContext:ctx];
-
     // Heavy iron chassis rail
-    CGContextSetRGBFillColor(ctx, 0.62, 0.10, 0.14, 1.0);
+    CGContextSetRGBFillColor(ctx, 0.24, 0.16, 0.18, 1.0);
     CGContextFillRect(ctx, CGRectMake(-41.0, -9.8, 65.0, 3.6));
 
-    // 5. Heavy Curved Winter V-Snowplow Cowcatcher on the nose (scales 1.0x .. 2.0x with snow depth!)
+    // 5. Heavy Curved Iron & Brass V-Snowplow Cowcatcher on the nose (scales 1.0x .. 2.0x with snow depth!)
     CGFloat bs = MAX(1.0, MIN(2.0, p.bladeScale > 0.1 ? p.bladeScale : 1.0));
     CGContextSaveGState(ctx);
     CGContextTranslateCTM(ctx, 22.0, -1.5);
@@ -498,10 +464,10 @@
     CGPathAddQuadCurveToPoint(plow, NULL, 25.5, -8.5, 34.5, -1.2);
     CGPathAddLineToPoint(plow, NULL, 21.0, -1.2);
     CGPathCloseSubpath(plow);
-    CGContextSetRGBFillColor(ctx, 0.78, 0.16, 0.18, 1.0);
+    CGContextSetRGBFillColor(ctx, 0.22, 0.24, 0.28, 1.0);
     CGContextAddPath(ctx, plow);
     CGContextFillPath(ctx);
-    CGContextSetRGBStrokeColor(ctx, 0.96, 0.80, 0.28, 0.95);
+    CGContextSetRGBStrokeColor(ctx, 0.82, 0.68, 0.34, 0.90);
     CGContextSetLineWidth(ctx, 1.5);
     CGContextAddPath(ctx, plow);
     CGContextStrokePath(ctx);
@@ -541,10 +507,10 @@
         CGFloat wy = -wr;
         CGContextSetRGBFillColor(ctx, 0.14, 0.15, 0.18, 1.0);
         CGContextFillEllipseInRect(ctx, CGRectMake(wx - wr, wy - wr, wr * 2.0, wr * 2.0));
-        CGContextSetRGBFillColor(ctx, 0.78, 0.16, 0.18, 1.0);
+        CGContextSetRGBFillColor(ctx, 0.38, 0.15, 0.17, 1.0);
         CGContextFillEllipseInRect(ctx, CGRectMake(wx - wr * 0.76, wy - wr * 0.76, wr * 1.52, wr * 1.52));
         // Spokes
-        CGContextSetRGBStrokeColor(ctx, 0.96, 0.80, 0.28, 0.92);
+        CGContextSetRGBStrokeColor(ctx, 0.82, 0.68, 0.34, 0.88);
         CGContextSetLineWidth(ctx, 1.0);
         for (int sp = 0; sp < 4; sp++) {
             CGFloat ang = p.wheelPhase + sp * (M_PI * 0.25);
