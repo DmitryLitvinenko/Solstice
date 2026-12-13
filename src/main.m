@@ -120,12 +120,31 @@
     BOOL _lowPowerActive;
     BOOL _fullscreenDetected;
     BOOL _wasAutoPaused;
+    BOOL _overlaysPausedOut;
+    NSInteger _displayLinkTicks;
     NSString *_lastStatusTooltip;
+}
+
+- (void)startFallbackTimer {
+    if (_displayLink) {
+        if (@available(macOS 14.0, *)) {
+            [(CADisplayLink *)_displayLink invalidate];
+        }
+        _displayLink = nil;
+    }
+    if (_fallbackTimer) return;
+    _fallbackTimer = [NSTimer timerWithTimeInterval:(1.0 / 60.0)
+                                             target:self
+                                           selector:@selector(timerTick:)
+                                           userInfo:nil
+                                            repeats:YES];
+    [[NSRunLoop mainRunLoop] addTimer:_fallbackTimer forMode:NSRunLoopCommonModes];
 }
 
 - (void)startFrameLoop {
     [self stopFrameLoop];
     _lastFrameTime = CACurrentMediaTime();
+    _displayLinkTicks = 0;
 
     if (@available(macOS 14.0, *)) {
         NSScreen *primary = [NSScreen screens].firstObject;
@@ -136,16 +155,23 @@
             link.preferredFrameRateRange = CAFrameRateRangeMake(30.0f, 60.0f, 60.0f);
             [link addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
             _displayLink = link;
+
+            // Watchdog: if CADisplayLink fails to deliver ticks for an LSUIElement app on a newer macOS
+            // (e.g. macOS 27 / Golden Gate), automatically fall back to universal NSTimer!
+            __weak typeof(self) weakSelf = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                AppDelegate *s = weakSelf;
+                if (!s || !s->_displayLink) return;
+                if (s->_displayLinkTicks < 3) {
+                    NSLog(@"[Solstice] CADisplayLink did not tick — falling back to NSTimer.");
+                    [s startFallbackTimer];
+                }
+            });
             return;
         }
     }
 
-    _fallbackTimer = [NSTimer timerWithTimeInterval:(1.0 / 60.0)
-                                             target:self
-                                           selector:@selector(timerTick:)
-                                           userInfo:nil
-                                            repeats:YES];
-    [[NSRunLoop mainRunLoop] addTimer:_fallbackTimer forMode:NSRunLoopCommonModes];
+    [self startFallbackTimer];
 }
 
 - (void)stopFrameLoop {
@@ -603,6 +629,7 @@
 }
 
 - (void)displayLinkTick:(id)link API_AVAILABLE(macos(14.0)) {
+    _displayLinkTicks++;
     [self stepFrame];
 }
 
@@ -638,33 +665,43 @@
         }
         if (settings.pauseInFullscreen && sharedWindowInfo && (_frameCount % 15 == 0)) {
             BOOL fsFound = NO;
+            NSRunningApplication *frontApp = [NSWorkspace sharedWorkspace].frontmostApplication;
             pid_t myPID = [NSProcessInfo processInfo].processIdentifier;
-            for (NSDictionary *info in sharedWindowInfo) {
-                NSInteger layer = [info[(__bridge NSString *)kCGWindowLayer] integerValue];
-                if (layer != 0) continue;
-                pid_t ownerPID = [info[(__bridge NSString *)kCGWindowOwnerPID] intValue];
-                if (ownerPID == myPID) continue;
-                NSString *owner = info[(__bridge NSString *)kCGWindowOwnerName] ?: @"";
-                if ([owner isEqualToString:@"Dock"] ||
-                    [owner isEqualToString:@"Finder"] ||
-                    [owner isEqualToString:@"Window Server"] ||
-                    [owner isEqualToString:@"Control Center"] ||
-                    [owner hasPrefix:@"Wallpaper"]) continue;
-                CGRect wb = CGRectZero;
-                CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)info[(__bridge NSString *)kCGWindowBounds], &wb);
-                for (ScreenOverlay *ov in _overlays) {
-                    CGFloat sLeft = NSMinX(ov.screen.frame);
-                    CGFloat sTop = primaryHeight - NSMaxY(ov.screen.frame);
-                    CGFloat sW = NSWidth(ov.screen.frame);
-                    CGFloat sH = NSHeight(ov.screen.frame);
-                    // Covers full screen including top menu bar -> fullscreen app/video/game!
-                    if (wb.origin.x <= sLeft + 2.0 && wb.origin.y <= sTop + 2.0 &&
-                        wb.size.width >= sW - 2.0 && wb.size.height >= sH - 2.0) {
-                        fsFound = YES;
-                        break;
+            // ONLY consider a true visible foreground regular user app (never background system daemons,
+            // WindowManager, Wallpaper extensions, Finder desktop, or Solstice itself!)
+            if (frontApp &&
+                frontApp.activationPolicy == NSApplicationActivationPolicyRegular &&
+                frontApp.processIdentifier != myPID &&
+                ![frontApp.bundleIdentifier isEqualToString:@"com.apple.finder"]) {
+                pid_t frontPID = frontApp.processIdentifier;
+                for (NSDictionary *info in sharedWindowInfo) {
+                    NSInteger layer = [info[(__bridge NSString *)kCGWindowLayer] integerValue];
+                    if (layer != 0) continue;
+                    pid_t ownerPID = [info[(__bridge NSString *)kCGWindowOwnerPID] intValue];
+                    if (ownerPID != frontPID) continue;
+                    NSNumber *onscreen = info[(__bridge NSString *)kCGWindowIsOnscreen];
+                    if (onscreen && !onscreen.boolValue) continue;
+                    double alpha = [info[(__bridge NSString *)kCGWindowAlpha] doubleValue];
+                    if (alpha < 0.5) continue;
+                    CGRect wb = CGRectZero;
+                    CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)info[(__bridge NSString *)kCGWindowBounds], &wb);
+                    for (ScreenOverlay *ov in _overlays) {
+                        CGFloat sLeft = NSMinX(ov.screen.frame);
+                        CGFloat sTop = primaryHeight - NSMaxY(ov.screen.frame);
+                        CGFloat sW = NSWidth(ov.screen.frame);
+                        CGFloat sH = NSHeight(ov.screen.frame);
+                        // Require native fullscreen space (no top menu bar inset on that screen)
+                        // AND frontmost regular app window covering the entire display!
+                        CGFloat menuInset = NSMaxY(ov.screen.frame) - NSMaxY(ov.screen.visibleFrame);
+                        if (menuInset <= 2.0 &&
+                            wb.origin.x <= sLeft + 2.0 && wb.origin.y <= sTop + 2.0 &&
+                            wb.size.width >= sW - 2.0 && wb.size.height >= sH - 2.0) {
+                            fsFound = YES;
+                            break;
+                        }
                     }
+                    if (fsFound) break;
                 }
-                if (fsFound) break;
             }
             _fullscreenDetected = fsFound;
         } else if (!settings.pauseInFullscreen) {
@@ -687,20 +724,21 @@
             _wasAutoPaused = YES;
             [[WinterAudioEngine shared] stop];
         }
-        for (ScreenOverlay *ov in _overlays) {
-            [ov applyFullscreenBehavior:settings.pauseInFullscreen];
-            if (ov.window.isVisible && ov.window.alphaValue > 0.05) {
-                NSWindow *win = ov.window;
-                [NSAnimationContext runAnimationGroup:^(NSAnimationContext *ctx) {
-                    ctx.duration = 0.20;
-                    win.animator.alphaValue = 0.0;
-                } completionHandler:^{
-                    SnowSettings *cur = [SnowSettings shared];
-                    BOOL stillPaused = !cur.isEnabled || (cur.pauseOnLowPower && self->_lowPowerActive) || (cur.pauseInFullscreen && self->_fullscreenDetected);
-                    if (stillPaused) {
-                        [win orderOut:nil];
-                    }
-                }];
+        if (!_overlaysPausedOut) {
+            _overlaysPausedOut = YES;
+            for (ScreenOverlay *ov in _overlays) {
+                [ov applyFullscreenBehavior:settings.pauseInFullscreen];
+                if (ov.window.isVisible) {
+                    NSWindow *win = ov.window;
+                    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *ctx) {
+                        ctx.duration = 0.20;
+                        win.animator.alphaValue = 0.0;
+                    } completionHandler:^{
+                        if (self->_overlaysPausedOut) {
+                            [win orderOut:nil];
+                        }
+                    }];
+                }
             }
         }
         return;
@@ -712,21 +750,23 @@
     }
     [self updateStatusIconActive:YES reason:nil];
 
-    // Ensure overlays fade in smoothly when active
+    // Ensure overlays fade in smoothly when active (zero race with previous fade-out!)
+    BOOL wakingFromPause = _overlaysPausedOut;
+    _overlaysPausedOut = NO;
     for (ScreenOverlay *ov in _overlays) {
         [ov applyFullscreenBehavior:settings.pauseInFullscreen];
-        if (!ov.window.isVisible) {
+        if (!ov.window.isVisible || wakingFromPause) {
             [ov.window setFrame:ov.screen.frame display:YES];
-            ov.window.alphaValue = 0.0;
-            [ov.window orderFrontRegardless];
+            if (!ov.window.isVisible) {
+                ov.window.alphaValue = 0.0;
+                [ov.window orderFrontRegardless];
+            }
             [ov.view invalidateStaticLayer];
             NSWindow *win = ov.window;
             [NSAnimationContext runAnimationGroup:^(NSAnimationContext *ctx) {
                 ctx.duration = 0.22;
                 win.animator.alphaValue = 1.0;
             } completionHandler:nil];
-        } else if (ov.window.alphaValue < 0.99) {
-            ov.window.alphaValue = 1.0;
         }
     }
 

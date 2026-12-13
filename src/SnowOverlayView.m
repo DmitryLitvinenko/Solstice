@@ -106,14 +106,7 @@
 
         _flakeSprite = [self createFlakeSpriteOfSize:24];
         if (!_metalSnowView.metalAvailable) {
-            _tuftSprite = [self createTuftSpriteOfSize:28];
-            for (int r = 0; r < 8; r++) {
-                CGFloat ang = (CGFloat)r * (CGFloat)(M_PI * 2.0 / 8.0);
-                _crystalSprites[r] = [self createCrystalSpriteOfSize:24 rotation:ang];
-                for (int v = 0; v < 6; v++) {
-                    _clodSprites[v][r] = [self createClodSpriteOfSize:32 variant:v rotation:ang];
-                }
-            }
+            [self ensureFallbackSnowSprites];
         }
         [self buildGarlandBulbSprites];
         _frostSprite = [self createRadialSpriteOfSize:64 r:0.86 g:0.94 b:1.0 a:1.0];
@@ -165,6 +158,18 @@
     if (_shadowColor) CGColorRelease(_shadowColor);
     if (_snowFillColor) CGColorRelease(_snowFillColor);
     if (_dropShadowColor) CGColorRelease(_dropShadowColor);
+}
+
+- (void)ensureFallbackSnowSprites {
+    if (_tuftSprite) return;
+    _tuftSprite = [self createTuftSpriteOfSize:28];
+    for (int r = 0; r < 8; r++) {
+        CGFloat ang = (CGFloat)r * (CGFloat)(M_PI * 2.0 / 8.0);
+        _crystalSprites[r] = [self createCrystalSpriteOfSize:24 rotation:ang];
+        for (int v = 0; v < 6; v++) {
+            _clodSprites[v][r] = [self createClodSpriteOfSize:32 variant:v rotation:ang];
+        }
+    }
 }
 
 - (void)invalidateStaticLayer {
@@ -853,8 +858,9 @@
         [self drawExplosion:_scene.explosionProgress inContext:ctx];
     }
 
-    // CPU fallback for snow particles ONLY if Metal is unavailable
+    // CPU fallback for snow particles ONLY if Metal is unavailable (or fell back at runtime!)
     if (!_metalSnowView.metalAvailable && _flakeSprite) {
+        [self ensureFallbackSnowSprites];
         SnowFlake *flakes = _physics.flakes;
         NSInteger count = _physics.flakeCount;
         CGContextSetInterpolationQuality(ctx, kCGInterpolationNone);
