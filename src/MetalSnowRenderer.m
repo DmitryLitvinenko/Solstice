@@ -401,7 +401,8 @@ static NSString *const kSnowShaderSource = @""
     self = [super initWithFrame:frameRect];
     if (self) {
         MetalSharedResources *res = [MetalSharedResources shared];
-        _metalAvailable = (res.device != nil && res.pipeline != nil && res.atlas != nil);
+        BOOL disableMetal = [[NSUserDefaults standardUserDefaults] boolForKey:@"snow_disableMetal"];
+        _metalAvailable = (!disableMetal && res.device != nil && res.pipeline != nil && res.atlas != nil);
         if (_metalAvailable) {
             // Explicit Apple layer-hosting pattern: set self.layer BEFORE self.wantsLayer = YES
             // so AppKit NEVER replaces our CAMetalLayer or resets opaque=NO across macOS versions!
