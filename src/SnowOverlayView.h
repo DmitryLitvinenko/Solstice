@@ -32,5 +32,10 @@ typedef NS_ENUM(NSInteger, OverlayInteractionMode) {
 
 - (void)renderFrameAtTime:(CFTimeInterval)now;
 - (void)invalidateStaticLayer;
+- (BOOL)shouldRenderStaticDecorationsWithSettings:(SnowSettings *)settings;
+- (BOOL)shouldRenderSceneEntitiesWithSettings:(SnowSettings *)settings;
+- (BOOL)hasAnimatedStaticElementsWithSettings:(SnowSettings *)settings;
+- (NSUInteger)computeStaticSignatureWithSettings:(SnowSettings *)settings;
+- (CGRect)computeDynamicDirtyRectWithSettings:(SnowSettings *)settings;
 
 @end

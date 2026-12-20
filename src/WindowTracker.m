@@ -84,13 +84,14 @@
     CGFloat minTopY = MAX(20.0, menuBarInset - 2.0);
     CGFloat bottomDockHeight = MAX(0.0, NSMinY(visibleFrame) - NSMinY(screenFrame));
     CGRect detectedDockRect = CGRectZero;
+    BOOL sawDockWindowOnScreen = NO;
 
     for (NSDictionary *info in infoList) {
         NSNumber *layerNum = info[(id)kCGWindowLayer];
         NSInteger layerVal = layerNum ? layerNum.integerValue : -1;
 
         // Detect macOS Dock bar (layer 20, owner "Dock") when Dock is at the bottom
-        if (layerVal == 20 && bottomDockHeight > 8.0 && CGRectIsEmpty(detectedDockRect)) {
+        if (layerVal == 20 && bottomDockHeight > 8.0) {
             NSString *owner = info[(id)kCGWindowOwnerName];
             NSDictionary *bDict = info[(id)kCGWindowBounds];
             CGRect qR = CGRectZero;
@@ -99,9 +100,13 @@
                 CGRect locR = CGRectMake(qR.origin.x - screenQuartzLeft,
                                          qR.origin.y - screenQuartzTop,
                                          qR.size.width, qR.size.height);
-                if (locR.size.width > 120.0 && locR.size.height > 20.0 && locR.size.height < 180.0 &&
-                    CGRectGetMaxY(locR) >= screenLocalBounds.size.height - 6.0) {
-                    detectedDockRect = locR;
+                if (CGRectIntersectsRect(locR, screenLocalBounds)) {
+                    sawDockWindowOnScreen = YES;
+                    if (CGRectIsEmpty(detectedDockRect) &&
+                        locR.size.width > 120.0 && locR.size.height > 20.0 && locR.size.height < 180.0 &&
+                        CGRectGetMaxY(locR) >= screenLocalBounds.size.height - 6.0) {
+                        detectedDockRect = locR;
+                    }
                 }
             }
             continue;
@@ -205,8 +210,8 @@
         [result addObject:tw];
     }
 
-    // Add macOS Dock as a front-most snow/cat ledge if Dock is visible at the bottom!
-    if (bottomDockHeight > 8.0) {
+    // Add macOS Dock as a front-most snow/cat ledge ONLY if Dock is actually present on this screen!
+    if (bottomDockHeight > 8.0 && sawDockWindowOnScreen) {
         CGRect dockRect = detectedDockRect;
         if (CGRectIsEmpty(dockRect)) {
             if (_cachedDockWidth <= 0.0 || (now - _lastDockCalcTime) > 2.5) {
@@ -311,18 +316,32 @@
         return NO;
     }
 
-    // Require native fullscreen space (no visible top menu bar inset on this screen)
-    CGFloat menuInset = NSMaxY(screenFrame) - NSMaxY(visibleFrame);
-    if (menuInset > 2.0) {
-        return NO;
-    }
-
     CGFloat sLeft = NSMinX(screenFrame);
     CGFloat sTop = primaryHeight - NSMaxY(screenFrame);
     CGFloat sW = NSWidth(screenFrame);
     CGFloat sH = NSHeight(screenFrame);
     if (sW <= 0.0 || sH <= 0.0) {
         return NO;
+    }
+
+    // Note: NSScreen.visibleFrame keeps stale desktop menu bar & Dock insets even inside a native
+    // macOS Fullscreen Space! So inspect live CGWindowList geometry instead.
+    CGFloat bottomDockHeight = MAX(0.0, NSMinY(visibleFrame) - NSMinY(screenFrame));
+    CGFloat liveMenuBarH = 0.0;
+    for (NSDictionary *info in infoList) {
+        NSInteger layer = [info[(__bridge NSString *)kCGWindowLayer] integerValue];
+        if (layer != 24) continue;
+        NSString *owner = info[(__bridge NSString *)kCGWindowOwnerName];
+        if (![owner isEqualToString:@"Window Server"]) continue;
+        NSDictionary *bDict = info[(__bridge NSString *)kCGWindowBounds];
+        if (!bDict) continue;
+        CGRect mb = CGRectZero;
+        if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)bDict, &mb)) continue;
+        if (mb.size.height >= 14.0 && mb.size.height <= 50.0 &&
+            mb.origin.x <= sLeft + 4.0 && CGRectGetMaxX(mb) >= sLeft + sW - 4.0 &&
+            mb.origin.y >= sTop - 2.0 && mb.origin.y <= sTop + 4.0) {
+            liveMenuBarH = MAX(liveMenuBarH, mb.size.height);
+        }
     }
 
     for (NSDictionary *info in infoList) {
@@ -340,13 +359,19 @@
         CGRect wb = CGRectZero;
         if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)bDict, &wb)) continue;
 
-        // Covers full screen width and reaches bottom edge (allows up to 44pt top notch offset on MacBooks)
-        if (wb.origin.x <= sLeft + 2.0 &&
-            wb.size.width >= sW - 2.0 &&
-            wb.origin.y >= sTop - 2.0 &&
-            wb.origin.y <= sTop + 44.0 &&
-            CGRectGetMaxY(wb) >= sTop + sH - 2.0 &&
-            wb.size.height >= sH - 46.0) {
+        BOOL coversWidth = (wb.origin.x <= sLeft + 2.0 && wb.size.width >= sW - 2.0);
+        BOOL reachesBottom = (CGRectGetMaxY(wb) >= sTop + sH - 2.0);
+        if (!coversWidth || !reachesBottom) continue;
+
+        // Case 1: Covers the entire display from top edge to bottom edge (including menu bar area)
+        if (wb.origin.y <= sTop + 2.0 && wb.size.height >= sH - 2.0) {
+            return YES;
+        }
+        // Case 2: Notched MacBook fullscreen (starts below ~37-38pt notch) where either no menu bar
+        // is shown OR the window covers the screen's reserved bottom Dock area (impossible for a normal desktop window)
+        if (wb.origin.y >= sTop - 2.0 && wb.origin.y <= sTop + 44.0 &&
+            wb.size.height >= sH - 46.0 &&
+            (liveMenuBarH <= 2.0 || bottomDockHeight > 8.0)) {
             return YES;
         }
     }

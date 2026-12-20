@@ -1,12 +1,12 @@
-# ✨ Solstice for Mac (v1.1.3 — Winter Edition)
+# ✨ Solstice for Mac (v1.1.4 — Winter Edition)
 
 A lightweight, free, native macOS seasonal atmosphere overlay written in Objective-C (`Cocoa` + `Metal` + `CoreGraphics` + `AVFoundation`). Starting with **Winter Edition**: enjoy hardware-accelerated falling snow across all displays, opaque wind-sculpted snowdrifts on open windows and the Dock, a Polar Express-style winter snowplow train with cozy lit carriages (which your desktop cat can hop onto and ride!), Santa's sleigh with 4 galloping reindeer sweeping snow off the Dock, elastic string lights, a wind-swaying Christmas tree, a snow-free floating **Winter Mini-Games** window, independent ambient music & zero-echo procedural sound effects, and Smart Pause for fullscreen apps & Low Power Mode — all in a Universal binary with zero external dependencies.
 
 ---
 
-## ✨ Features (v1.1.3 — Winter)
+## ✨ Features (v1.1.4 — Winter)
 
-- **⚡ Metal GPU Snow, Fullscreen Snow-Only & Smart Pause** — instanced GPU particle rendering (`CAMetalLayer` with automatic CoreGraphics fallback), `CADisplayLink` vsync pacing with `NSTimer` watchdog, split static/dynamic dirty-rect layers, adaptive external-monitor FPS, smooth fade-in/out on pause, **Fullscreen Snow-Only mode** (snowflakes keep falling over fullscreen apps with zero snowdrift accumulation), clean snow shedding when the macOS Dock auto-hides, and optional **Smart Pause** for fullscreen apps & macOS **Low Power Mode**. Right-click (or `⌥ + Click`) the menu bar **❄️** icon for instant pause/resume. Requires **no Screen Recording or Accessibility permissions**.
+- **⚡ Metal GPU Snow, Fullscreen Snow-Only & Smart Pause** — instanced GPU particle rendering (`CAMetalLayer` with automatic CoreGraphics fallback), `CADisplayLink` vsync pacing with `NSTimer` watchdog, split static/dynamic dirty-rect layers, adaptive external-monitor FPS, smooth fade-in/out on pause, **Fullscreen Snow-Only mode** (only falling snowflakes render over fullscreen apps — zero drifts, cat, tree, lights, or scene interactions), accurate live Dock detection without phantom drifts, and optional **Smart Pause** for fullscreen apps & macOS **Low Power Mode**. Right-click (or `⌥ + Click`) the menu bar **❄️** icon for instant pause/resume. Requires **no Screen Recording or Accessibility permissions**.
 - **🚂 Winter Snowplow Express & Santa's Sleigh** — clicking **🚂 Snow Express** shakes upper-window snow downward, flies **Santa's sleigh with 4 galloping reindeer (led by Rudolph) & twinkling garland** over the Dock with billowing frost-mist gusts, and rolls a classic **Polar Express steam snowplow train** (charcoal iron, deep burgundy & warm lit passenger carriages) along the bottom of the screen!
 - **🐆 Expressive Silver Bengal Desktop Cat** — always walks and sleeps on top of the Dock & open windows, leaves fading **paw prints in snowdrifts**, **hops onto the snowy roof of the Polar Express** to ride across the screen (`All aboard! 🚂🐾`) or leaps over the locomotive, gets blown off the Dock by Santa's sleigh, swirls up in Snow Tornadoes, catches & carries fish treats in its mouth, purrs when stroked, and can be picked up & dragged onto any window.
 - **🎮 Floating Winter Mini-Games (`Games` tab)** — a snow-free frosted-glass window with **keyboard (`← →` / `A D`) + `Space` Pause**, a header **🔊 / 🔇 SFX toggle**, persistent **🏆 Best Scores**, and 0% idle CPU:
@@ -40,7 +40,7 @@ Click the **❄️** icon in the macOS menu bar *(Right-click or `⌥ + Click` t
 
 Works natively on **Apple Silicon (M1 / M2 / M3 / M4)** and **Intel Macs** (Universal Binary).
 
-1. Download **`Solstice-macOS-universal.zip`** from the [v1.1.3 Release Page](https://github.com/DmitryLitvinenko/Solstice/releases/tag/v1.1.3).
+1. Download **`Solstice-macOS-universal.zip`** from the [v1.1.4 Release Page](https://github.com/DmitryLitvinenko/Solstice/releases/tag/v1.1.4).
 2. Double-click the `.zip` file to unpack **`Solstice.app`**.
 3. Drag **`Solstice.app`** into your **`/Applications`** folder.
 4. Launch **`Solstice.app`** — a **❄️** icon will appear in your top menu bar.

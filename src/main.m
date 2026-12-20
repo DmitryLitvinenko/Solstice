@@ -511,6 +511,7 @@
     }
 
     for (ScreenOverlay *ov in _overlays) {
+        if (ov.physics.fullscreenNoAccumulation) continue;
         CGFloat screenQuartzLeft = NSMinX(ov.screen.frame);
         CGFloat screenQuartzTop = primaryHeight - NSMaxY(ov.screen.frame);
         CGPoint localPt = CGPointMake(mouseQuartzX - screenQuartzLeft, mouseQuartzY - screenQuartzTop);
@@ -663,7 +664,7 @@
         if (rawList) {
             sharedWindowInfo = (__bridge_transfer NSArray<NSDictionary *> *)rawList;
         }
-        if (sharedWindowInfo && (_frameCount % 15 == 0)) {
+        if (sharedWindowInfo && (_frameCount % 6 == 0)) {
             BOOL anyFS = NO;
             NSRunningApplication *frontApp = [NSWorkspace sharedWorkspace].frontmostApplication;
             pid_t myPID = [NSProcessInfo processInfo].processIdentifier;
@@ -803,12 +804,14 @@
         }
 
         [ov.physics stepWithDeltaTime:stepDt mouseLocal:localMouse hasMouse:hasMouse settings:settings];
-        [ov.scene stepWithDeltaTime:stepDt
-                            physics:ov.physics
-                            tracked:ov.lastTracked
-                         mouseLocal:localMouse
-                           hasMouse:hasMouse
-                           settings:settings];
+        if (!ov.physics.fullscreenNoAccumulation) {
+            [ov.scene stepWithDeltaTime:stepDt
+                                physics:ov.physics
+                                tracked:ov.lastTracked
+                             mouseLocal:localMouse
+                               hasMouse:hasMouse
+                               settings:settings];
+        }
         [ov.view renderFrameAtTime:now];
     }
 }
