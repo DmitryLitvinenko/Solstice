@@ -60,6 +60,7 @@ typedef struct {
 @interface SnowPhysics : NSObject
 
 @property (nonatomic, assign) CGSize bounds;
+@property (nonatomic, assign) BOOL fullscreenNoAccumulation;
 @property (nonatomic, assign, readonly) SnowFlake *flakes;
 @property (nonatomic, assign, readonly) NSInteger flakeCount;
 @property (nonatomic, assign, readonly) NSInteger clumpCount;

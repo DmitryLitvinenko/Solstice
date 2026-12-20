@@ -382,6 +382,21 @@ static const NSInteger kMaxClumps = 900;
 - (BOOL)urgentStaticDirty { return _urgentStaticDirty; }
 - (void)consumeUrgentStaticDirty { _urgentStaticDirty = NO; }
 
+- (void)setFullscreenNoAccumulation:(BOOL)fullscreenNoAccumulation {
+    if (_fullscreenNoAccumulation == fullscreenNoAccumulation) return;
+    _fullscreenNoAccumulation = fullscreenNoAccumulation;
+    if (fullscreenNoAccumulation) {
+        BOOL hadDrifts = (_windowDrifts.count > 0 || _orderedWindowIDs.count > 0 || [_bottomDrift maxCurrentHeight] > 0.01);
+        [_windowDrifts removeAllObjects];
+        _orderedWindowIDs = @[];
+        [_bottomDrift clear];
+        if (hadDrifts) {
+            _driftVersion++;
+            _urgentStaticDirty = YES;
+        }
+    }
+}
+
 - (void)appendFlake:(SnowFlake)f {
     if (f.isClump && _clumpCount >= kMaxClumps) return;
     if (_flakeCount >= _flakeCapacity) {
@@ -441,6 +456,18 @@ static const NSInteger kMaxClumps = 900;
         [weakSelf appendFlake:c];
     };
 
+    if (_fullscreenNoAccumulation) {
+        BOOL hadDrifts = (_windowDrifts.count > 0 || _orderedWindowIDs.count > 0 || [_bottomDrift maxCurrentHeight] > 0.01);
+        [_windowDrifts removeAllObjects];
+        _orderedWindowIDs = @[];
+        [_bottomDrift clear];
+        if (hadDrifts) {
+            _driftVersion++;
+            _urgentStaticDirty = YES;
+        }
+        return;
+    }
+
     for (NSNumber *idNum in disappearedIDs) {
         SnowDrift *drift = _windowDrifts[idNum];
         if (drift) {
@@ -465,11 +492,13 @@ static const NSInteger kMaxClumps = 900;
     }
 
     NSMutableArray<NSNumber *> *ordered = [NSMutableArray arrayWithCapacity:tracked.count];
+    NSMutableSet<NSNumber *> *activeIDs = [NSMutableSet setWithCapacity:tracked.count];
     BOOL orderChanged = (tracked.count != _orderedWindowIDs.count);
     for (NSUInteger idx = 0; idx < tracked.count; idx++) {
         TrackedWindow *win = tracked[idx];
         NSNumber *idNum = @(win.windowID);
         [ordered addObject:idNum];
+        [activeIDs addObject:idNum];
         if (!orderChanged && ![_orderedWindowIDs[idx] isEqualToNumber:idNum]) {
             orderChanged = YES;
         }
@@ -524,6 +553,21 @@ static const NSInteger kMaxClumps = 900;
             _urgentStaticDirty = YES;
         }
     }
+
+    // Defense-in-depth: shed and remove any orphaned drift not present in tracked (prevents floating snow!)
+    NSArray<NSNumber *> *existingKeys = [_windowDrifts allKeys];
+    for (NSNumber *key in existingKeys) {
+        if (![activeIDs containsObject:key]) {
+            SnowDrift *orphan = _windowDrifts[key];
+            if (orphan) {
+                [orphan shedFraction:1.0 velocity:CGVectorMake(0, 0) windowID:0 onClump:addClump];
+                [_windowDrifts removeObjectForKey:key];
+                _driftVersion++;
+                _urgentStaticDirty = YES;
+            }
+        }
+    }
+
     if (orderChanged) {
         _driftVersion++;
         _urgentStaticDirty = YES;
@@ -733,6 +777,10 @@ static const NSInteger kMaxClumps = 900;
                                     0)];
     }
 
+    if (_fullscreenNoAccumulation) {
+        return;
+    }
+
     // 2. Blanket EVERY visible window, the Dock, and the screen bottom with organic varied snow!
     for (SnowDrift *drift in _windowDrifts.allValues) {
         CGFloat *heights = drift.heights;
@@ -820,7 +868,7 @@ static const NSInteger kMaxClumps = 900;
         _hasLastMouse = YES;
 
         CGFloat mSpeed = hypot(cursorVel.dx, cursorVel.dy);
-        if (settings.cursorInteraction && mSpeed > 30.0) {
+        if (!_fullscreenNoAccumulation && settings.cursorInteraction && mSpeed > 30.0) {
             __weak typeof(self) weakSelf = self;
             void (^addClump)(SnowFlake) = ^(SnowFlake c) {
                 [weakSelf appendFlake:c];
@@ -858,7 +906,9 @@ static const NSInteger kMaxClumps = 900;
     NSInteger cachedWinIDs[32];
     CGFloat cachedMinX[32], cachedMaxX[32], cachedBaseY[32];
     NSInteger cachedCount = 0;
-    if (settings.accumulateOnWindows) {
+    BOOL allowWindowAccum = (!_fullscreenNoAccumulation && settings.accumulateOnWindows);
+    BOOL allowBottomAccum = (!_fullscreenNoAccumulation && settings.accumulateOnBottom);
+    if (allowWindowAccum) {
         for (NSNumber *idNum in _orderedWindowIDs) {
             if (cachedCount >= 32) break;
             SnowDrift *d = _windowDrifts[idNum];
@@ -998,7 +1048,7 @@ static const NSInteger kMaxClumps = 900;
             }
         }
 
-        if (!landed && settings.accumulateOnBottom && f.vy > 0.0) {
+        if (!landed && allowBottomAccum && f.vy > 0.0) {
             CGFloat currentH = [_bottomDrift heightAtScreenX:f.x];
             CGFloat surfaceY = _bottomDrift.baseY - currentH;
             if (f.y >= surfaceY) {
@@ -1032,12 +1082,12 @@ static const NSInteger kMaxClumps = 900;
 
     // 4. Periodically relax snowdrifts
     _relaxCounter++;
-    if (_relaxCounter >= 3) {
+    if (_relaxCounter >= 3 && !_fullscreenNoAccumulation) {
         _relaxCounter = 0;
         for (SnowDrift *drift in _windowDrifts.allValues) {
             [drift relaxWithMaxHeight:maxDrift];
         }
-        if (settings.accumulateOnBottom) {
+        if (allowBottomAccum) {
             [_bottomDrift relaxWithMaxHeight:maxDrift * 1.45];
         }
     }

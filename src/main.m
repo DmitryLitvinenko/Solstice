@@ -663,47 +663,28 @@
         if (rawList) {
             sharedWindowInfo = (__bridge_transfer NSArray<NSDictionary *> *)rawList;
         }
-        if (settings.pauseInFullscreen && sharedWindowInfo && (_frameCount % 15 == 0)) {
-            BOOL fsFound = NO;
+        if (sharedWindowInfo && (_frameCount % 15 == 0)) {
+            BOOL anyFS = NO;
             NSRunningApplication *frontApp = [NSWorkspace sharedWorkspace].frontmostApplication;
             pid_t myPID = [NSProcessInfo processInfo].processIdentifier;
-            // ONLY consider a true visible foreground regular user app (never background system daemons,
-            // WindowManager, Wallpaper extensions, Finder desktop, or Solstice itself!)
-            if (frontApp &&
-                frontApp.activationPolicy == NSApplicationActivationPolicyRegular &&
-                frontApp.processIdentifier != myPID &&
-                ![frontApp.bundleIdentifier isEqualToString:@"com.apple.finder"]) {
-                pid_t frontPID = frontApp.processIdentifier;
-                for (NSDictionary *info in sharedWindowInfo) {
-                    NSInteger layer = [info[(__bridge NSString *)kCGWindowLayer] integerValue];
-                    if (layer != 0) continue;
-                    pid_t ownerPID = [info[(__bridge NSString *)kCGWindowOwnerPID] intValue];
-                    if (ownerPID != frontPID) continue;
-                    NSNumber *onscreen = info[(__bridge NSString *)kCGWindowIsOnscreen];
-                    if (onscreen && !onscreen.boolValue) continue;
-                    double alpha = [info[(__bridge NSString *)kCGWindowAlpha] doubleValue];
-                    if (alpha < 0.5) continue;
-                    CGRect wb = CGRectZero;
-                    CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)info[(__bridge NSString *)kCGWindowBounds], &wb);
-                    for (ScreenOverlay *ov in _overlays) {
-                        CGFloat sLeft = NSMinX(ov.screen.frame);
-                        CGFloat sTop = primaryHeight - NSMaxY(ov.screen.frame);
-                        CGFloat sW = NSWidth(ov.screen.frame);
-                        CGFloat sH = NSHeight(ov.screen.frame);
-                        // Require native fullscreen space (no top menu bar inset on that screen)
-                        // AND frontmost regular app window covering the entire display!
-                        CGFloat menuInset = NSMaxY(ov.screen.frame) - NSMaxY(ov.screen.visibleFrame);
-                        if (menuInset <= 2.0 &&
-                            wb.origin.x <= sLeft + 2.0 && wb.origin.y <= sTop + 2.0 &&
-                            wb.size.width >= sW - 2.0 && wb.size.height >= sH - 2.0) {
-                            fsFound = YES;
-                            break;
-                        }
-                    }
-                    if (fsFound) break;
-                }
+            pid_t frontPID = frontApp ? frontApp.processIdentifier : 0;
+            BOOL isRegular = (frontApp && frontApp.activationPolicy == NSApplicationActivationPolicyRegular);
+            NSString *frontBundleID = frontApp.bundleIdentifier;
+
+            for (ScreenOverlay *ov in _overlays) {
+                BOOL screenFS = [WindowTracker isFullscreenForScreenFrame:ov.screen.frame
+                                                             visibleFrame:ov.screen.visibleFrame
+                                                      primaryScreenHeight:primaryHeight
+                                                                 infoList:sharedWindowInfo
+                                                             frontmostPID:frontPID
+                                                       frontmostIsRegular:isRegular
+                                                        frontmostBundleID:frontBundleID
+                                                                    myPID:myPID];
+                if (screenFS) anyFS = YES;
+                // Rule: in fullscreen (when not paused), snow keeps falling but NEVER accumulates into drifts!
+                ov.physics.fullscreenNoAccumulation = (!settings.pauseInFullscreen && screenFS);
             }
-            _fullscreenDetected = fsFound;
+            _fullscreenDetected = settings.pauseInFullscreen ? anyFS : NO;
         } else if (!settings.pauseInFullscreen) {
             _fullscreenDetected = NO;
         }

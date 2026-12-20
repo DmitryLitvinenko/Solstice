@@ -27,4 +27,20 @@ static const NSInteger kDockWindowID = -999;
                                           now:(CFTimeInterval)now
                                disappearedIDs:(NSMutableArray<NSNumber *> *)disappearedOut;
 
+- (NSArray<TrackedWindow *> *)updateForScreenFrame:(CGRect)screenFrame
+                                      visibleFrame:(CGRect)visibleFrame
+                               primaryScreenHeight:(CGFloat)primaryHeight
+                                          infoList:(NSArray<NSDictionary *> *)infoList
+                                               now:(CFTimeInterval)now
+                                    disappearedIDs:(NSMutableArray<NSNumber *> *)disappearedOut;
+
++ (BOOL)isFullscreenForScreenFrame:(CGRect)screenFrame
+                      visibleFrame:(CGRect)visibleFrame
+               primaryScreenHeight:(CGFloat)primaryHeight
+                          infoList:(NSArray<NSDictionary *> *)infoList
+                      frontmostPID:(pid_t)frontPID
+                frontmostIsRegular:(BOOL)isRegular
+                 frontmostBundleID:(NSString *)bundleID
+                             myPID:(pid_t)myPID;
+
 @end

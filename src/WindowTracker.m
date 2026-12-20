@@ -54,9 +54,23 @@
                                      infoList:(NSArray<NSDictionary *> *)infoList
                                           now:(CFTimeInterval)now
                                disappearedIDs:(NSMutableArray<NSNumber *> *)disappearedOut {
-    CGFloat screenQuartzLeft = NSMinX(screen.frame);
-    CGFloat screenQuartzTop = primaryHeight - NSMaxY(screen.frame);
-    CGRect screenLocalBounds = CGRectMake(0, 0, NSWidth(screen.frame), NSHeight(screen.frame));
+    return [self updateForScreenFrame:screen.frame
+                         visibleFrame:screen.visibleFrame
+                  primaryScreenHeight:primaryHeight
+                             infoList:infoList
+                                  now:now
+                       disappearedIDs:disappearedOut];
+}
+
+- (NSArray<TrackedWindow *> *)updateForScreenFrame:(CGRect)screenFrame
+                                      visibleFrame:(CGRect)visibleFrame
+                               primaryScreenHeight:(CGFloat)primaryHeight
+                                          infoList:(NSArray<NSDictionary *> *)infoList
+                                               now:(CFTimeInterval)now
+                                    disappearedIDs:(NSMutableArray<NSNumber *> *)disappearedOut {
+    CGFloat screenQuartzLeft = NSMinX(screenFrame);
+    CGFloat screenQuartzTop = primaryHeight - NSMaxY(screenFrame);
+    CGRect screenLocalBounds = CGRectMake(0, 0, NSWidth(screenFrame), NSHeight(screenFrame));
 
     if (!infoList) {
         return @[];
@@ -66,9 +80,9 @@
     NSMutableArray<TrackedWindow *> *result = [NSMutableArray array];
     NSMutableSet<NSNumber *> *seenIDs = [NSMutableSet set];
 
-    CGFloat menuBarInset = MAX(0.0, NSMaxY(screen.frame) - NSMaxY(screen.visibleFrame));
+    CGFloat menuBarInset = MAX(0.0, NSMaxY(screenFrame) - NSMaxY(visibleFrame));
     CGFloat minTopY = MAX(20.0, menuBarInset - 2.0);
-    CGFloat bottomDockHeight = MAX(0.0, NSMinY(screen.visibleFrame) - NSMinY(screen.frame));
+    CGFloat bottomDockHeight = MAX(0.0, NSMinY(visibleFrame) - NSMinY(screenFrame));
     CGRect detectedDockRect = CGRectZero;
 
     for (NSDictionary *info in infoList) {
@@ -217,6 +231,12 @@
         dockWin.isDock = YES;
         [result insertObject:dockWin atIndex:0];
         [seenIDs addObject:@(kDockWindowID)];
+
+        PrevWindowState *dockState = [[PrevWindowState alloc] init];
+        dockState.rect = dockRect;
+        dockState.lastVelocity = CGVectorMake(0, 0);
+        dockState.timestamp = now;
+        _previousWindows[@(kDockWindowID)] = dockState;
     }
 
     NSArray<NSNumber *> *allKeys = [_previousWindows allKeys];
@@ -274,6 +294,64 @@
     CGFloat dividers = 16.0 + (recentsCount > 0 ? 14.0 : 0.0);
     CGFloat estimated = (CGFloat)totalTiles * tilePitch + dividers + 12.0;
     return MIN(screenWidth - 16.0, MAX(220.0, estimated));
+}
+
++ (BOOL)isFullscreenForScreenFrame:(CGRect)screenFrame
+                      visibleFrame:(CGRect)visibleFrame
+               primaryScreenHeight:(CGFloat)primaryHeight
+                          infoList:(NSArray<NSDictionary *> *)infoList
+                      frontmostPID:(pid_t)frontPID
+                frontmostIsRegular:(BOOL)isRegular
+                 frontmostBundleID:(NSString *)bundleID
+                             myPID:(pid_t)myPID {
+    if (!infoList || !isRegular || frontPID <= 0 || frontPID == myPID) {
+        return NO;
+    }
+    if (bundleID && [bundleID isEqualToString:@"com.apple.finder"]) {
+        return NO;
+    }
+
+    // Require native fullscreen space (no visible top menu bar inset on this screen)
+    CGFloat menuInset = NSMaxY(screenFrame) - NSMaxY(visibleFrame);
+    if (menuInset > 2.0) {
+        return NO;
+    }
+
+    CGFloat sLeft = NSMinX(screenFrame);
+    CGFloat sTop = primaryHeight - NSMaxY(screenFrame);
+    CGFloat sW = NSWidth(screenFrame);
+    CGFloat sH = NSHeight(screenFrame);
+    if (sW <= 0.0 || sH <= 0.0) {
+        return NO;
+    }
+
+    for (NSDictionary *info in infoList) {
+        NSInteger layer = [info[(__bridge NSString *)kCGWindowLayer] integerValue];
+        if (layer != 0) continue;
+        pid_t ownerPID = [info[(__bridge NSString *)kCGWindowOwnerPID] intValue];
+        if (ownerPID != frontPID) continue;
+        NSNumber *onscreen = info[(__bridge NSString *)kCGWindowIsOnscreen];
+        if (onscreen && !onscreen.boolValue) continue;
+        double alpha = [info[(__bridge NSString *)kCGWindowAlpha] doubleValue];
+        if (alpha < 0.5) continue;
+
+        NSDictionary *bDict = info[(__bridge NSString *)kCGWindowBounds];
+        if (!bDict) continue;
+        CGRect wb = CGRectZero;
+        if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)bDict, &wb)) continue;
+
+        // Covers full screen width and reaches bottom edge (allows up to 44pt top notch offset on MacBooks)
+        if (wb.origin.x <= sLeft + 2.0 &&
+            wb.size.width >= sW - 2.0 &&
+            wb.origin.y >= sTop - 2.0 &&
+            wb.origin.y <= sTop + 44.0 &&
+            CGRectGetMaxY(wb) >= sTop + sH - 2.0 &&
+            wb.size.height >= sH - 46.0) {
+            return YES;
+        }
+    }
+
+    return NO;
 }
 
 @end
