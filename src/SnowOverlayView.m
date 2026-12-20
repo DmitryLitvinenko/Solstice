@@ -176,8 +176,17 @@
     _forceStaticRedraw = YES;
 }
 
+- (BOOL)shouldRenderStaticDecorationsWithSettings:(SnowSettings *)settings {
+    return settings.isEnabled && !_physics.fullscreenNoAccumulation;
+}
+
+- (BOOL)shouldRenderSceneEntitiesWithSettings:(SnowSettings *)settings {
+    return settings.isEnabled && !_physics.fullscreenNoAccumulation;
+}
+
 - (NSUInteger)computeStaticSignatureWithSettings:(SnowSettings *)settings {
     NSUInteger h = (NSUInteger)settings.isEnabled;
+    h = h * 31 + (NSUInteger)_physics.fullscreenNoAccumulation;
     h = h * 31 + (NSUInteger)settings.showCornerFrost;
     h = h * 31 + (NSUInteger)(_scene.isPrimaryScreen && settings.showTree);
     h = h * 31 + (NSUInteger)settings.garlandPreset;
@@ -198,6 +207,7 @@
 }
 
 - (BOOL)hasAnimatedStaticElementsWithSettings:(SnowSettings *)settings {
+    if (_physics.fullscreenNoAccumulation) return NO;
     if (_scene.isPrimaryScreen && settings.showTree) return YES;
     // Steady lights require 0 static redraws/sec when not being moved or pulled (0% CPU!)
     if (settings.garlandPattern == GarlandPatternSteady) return NO;
@@ -209,6 +219,7 @@
 - (CGRect)computeDynamicDirtyRectWithSettings:(SnowSettings *)settings {
     if (!settings.isEnabled) return CGRectNull;
     if (!_metalSnowView.metalAvailable && _physics.flakeCount > 0) return self.bounds;
+    if (![self shouldRenderSceneEntitiesWithSettings:settings]) return CGRectNull;
     if (self.interactionMode != OverlayModeNone) return self.bounds;
     if (_scene.tornado.active || _scene.explosionProgress > 0.0 ||
         _scene.splats.count > 0 ||
@@ -711,7 +722,7 @@
 - (void)drawStaticLayerInContext:(CGContextRef)ctx bounds:(CGRect)bounds {
     CGContextClearRect(ctx, bounds);
     SnowSettings *settings = [SnowSettings shared];
-    if (!settings.isEnabled) return;
+    if (![self shouldRenderStaticDecorationsWithSettings:settings]) return;
 
     // 0. Subtle corner frost vignette
     if (settings.showCornerFrost) {
@@ -776,86 +787,88 @@
     SnowSettings *settings = [SnowSettings shared];
     if (!settings.isEnabled) return;
 
-    // Live dragging preview garland
-    if (_scene.previewGarland) {
-        [self drawGarland:_scene.previewGarland pattern:settings.garlandPattern palette:settings.garlandPalette inContext:ctx];
-    }
+    if ([self shouldRenderSceneEntitiesWithSettings:settings]) {
+        // Live dragging preview garland
+        if (_scene.previewGarland) {
+            [self drawGarland:_scene.previewGarland pattern:settings.garlandPattern palette:settings.garlandPalette inContext:ctx];
+        }
 
-    // Snowmen (clipped to visible window spans so rear snowmen hide behind front windows!)
-    for (Snowman *sm in _scene.snowmen) {
-        CGContextSaveGState(ctx);
-        if (sm.windowID == 0 || [self clipContext:ctx toVisibleSpansOfDrift:_physics.windowDrifts[@(sm.windowID)]]) {
-            [self drawSnowman:sm inContext:ctx];
+        // Snowmen (clipped to visible window spans so rear snowmen hide behind front windows!)
+        for (Snowman *sm in _scene.snowmen) {
+            CGContextSaveGState(ctx);
+            if (sm.windowID == 0 || [self clipContext:ctx toVisibleSpansOfDrift:_physics.windowDrifts[@(sm.windowID)]]) {
+                [self drawSnowman:sm inContext:ctx];
+            }
+            CGContextRestoreGState(ctx);
         }
-        CGContextRestoreGState(ctx);
-    }
 
-    // Desktop cat, treats, laser dot & Labs characters
-    for (PatrickDive *pat in _scene.patricks) {
-        [self drawPatrick:pat inContext:ctx];
-    }
-    if (_scene.isPrimaryScreen && settings.showSquidward) {
-        [self drawSquidward:_scene.squidward inContext:ctx];
-    }
-    if (_scene.isPrimaryScreen && settings.showCat) {
-        for (CatTreat *treat in _scene.treats) {
-            [self drawCatTreat:treat inContext:ctx];
+        // Desktop cat, treats, laser dot & Labs characters
+        for (PatrickDive *pat in _scene.patricks) {
+            [self drawPatrick:pat inContext:ctx];
         }
-        // Soft fading cat paw prints left behind in snowdrifts!
-        for (CatPawPrint *pp in _scene.pawPrints) {
-            CGFloat pa = MAX(0.0, 1.0 - pp.age / 4.8) * 0.42;
-            CGContextSetRGBFillColor(ctx, 0.56, 0.72, 0.88, pa);
-            CGContextFillEllipseInRect(ctx, CGRectMake(pp.x - 2.6, pp.y - 1.4, 5.2, 3.0));
-            CGContextFillEllipseInRect(ctx, CGRectMake(pp.x + pp.dir * 2.2 - 1.0, pp.y - 2.8, 2.0, 1.6));
-            CGContextFillEllipseInRect(ctx, CGRectMake(pp.x + pp.dir * 3.2 - 1.0, pp.y - 0.8, 2.0, 1.6));
+        if (_scene.isPrimaryScreen && settings.showSquidward) {
+            [self drawSquidward:_scene.squidward inContext:ctx];
         }
-        if (!_scene.cat.ridingTrain) {
+        if (_scene.isPrimaryScreen && settings.showCat) {
+            for (CatTreat *treat in _scene.treats) {
+                [self drawCatTreat:treat inContext:ctx];
+            }
+            // Soft fading cat paw prints left behind in snowdrifts!
+            for (CatPawPrint *pp in _scene.pawPrints) {
+                CGFloat pa = MAX(0.0, 1.0 - pp.age / 4.8) * 0.42;
+                CGContextSetRGBFillColor(ctx, 0.56, 0.72, 0.88, pa);
+                CGContextFillEllipseInRect(ctx, CGRectMake(pp.x - 2.6, pp.y - 1.4, 5.2, 3.0));
+                CGContextFillEllipseInRect(ctx, CGRectMake(pp.x + pp.dir * 2.2 - 1.0, pp.y - 2.8, 2.0, 1.6));
+                CGContextFillEllipseInRect(ctx, CGRectMake(pp.x + pp.dir * 3.2 - 1.0, pp.y - 0.8, 2.0, 1.6));
+            }
+            if (!_scene.cat.ridingTrain) {
+                [self drawCat:_scene.cat settings:settings inContext:ctx];
+            }
+            if (settings.catLaserActive && _scene.hasLastMouse) {
+                [self drawLaserDotAt:_scene.lastMouseLocal inContext:ctx];
+            }
+        }
+
+        // Winter Express Snowplow Train (clipped to visible window spans if on a window)
+        for (SnowPlow *plow in _scene.plows) {
+            CGContextSaveGState(ctx);
+            if (plow.windowID == 0 || [self clipContext:ctx toVisibleSpansOfDrift:_physics.windowDrifts[@(plow.windowID)]]) {
+                [self drawSnowPlow:plow inContext:ctx];
+            }
+            CGContextRestoreGState(ctx);
+        }
+
+        // When the desktop cat is riding on the snowy carriage roof, draw it cleanly ON TOP of the train!
+        if (_scene.isPrimaryScreen && settings.showCat && _scene.cat.ridingTrain) {
             [self drawCat:_scene.cat settings:settings inContext:ctx];
         }
-        if (settings.catLaserActive && _scene.hasLastMouse) {
-            [self drawLaserDotAt:_scene.lastMouseLocal inContext:ctx];
+
+        // Santa's sleigh & galloping reindeer swooping over the Dock to blow snow away!
+        for (SnowHelicopter *sleigh in _scene.helicopters) {
+            [self drawSantaSleigh:sleigh inContext:ctx];
         }
-    }
 
-    // Winter Express Snowplow Train (clipped to visible window spans if on a window)
-    for (SnowPlow *plow in _scene.plows) {
-        CGContextSaveGState(ctx);
-        if (plow.windowID == 0 || [self clipContext:ctx toVisibleSpansOfDrift:_physics.windowDrifts[@(plow.windowID)]]) {
-            [self drawSnowPlow:plow inContext:ctx];
+        // Rolling snowball under cursor (sculpting mode)
+        if (_scene.rollingBall.active) {
+            [self drawRollingBall:_scene.rollingBall inContext:ctx];
         }
-        CGContextRestoreGState(ctx);
-    }
 
-    // When the desktop cat is riding on the snowy carriage roof, draw it cleanly ON TOP of the train!
-    if (_scene.isPrimaryScreen && settings.showCat && _scene.cat.ridingTrain) {
-        [self drawCat:_scene.cat settings:settings inContext:ctx];
-    }
-
-    // Santa's sleigh & galloping reindeer swooping over the Dock to blow snow away!
-    for (SnowHelicopter *sleigh in _scene.helicopters) {
-        [self drawSantaSleigh:sleigh inContext:ctx];
-    }
-
-    // Rolling snowball under cursor (sculpting mode)
-    if (_scene.rollingBall.active) {
-        [self drawRollingBall:_scene.rollingBall inContext:ctx];
-    }
-
-    // Snowball fight splats, flying snowballs, Catch-the-Fish arcade items, tornado & explosion
-    for (FishArcadeItem *fi in _scene.fishItems) {
-        [self drawFishArcadeItem:fi inContext:ctx];
-    }
-    for (SnowSplat *sp in _scene.splats) {
-        [self drawSplat:sp inContext:ctx];
-    }
-    for (ThrownSnowball *tb in _scene.thrownBalls) {
-        [self drawThrownSnowball:tb inContext:ctx];
-    }
-    if (_scene.tornado.active) {
-        [self drawTornado:_scene.tornado inContext:ctx];
-    }
-    if (_scene.explosionProgress > 0.0) {
-        [self drawExplosion:_scene.explosionProgress inContext:ctx];
+        // Snowball fight splats, flying snowballs, Catch-the-Fish arcade items, tornado & explosion
+        for (FishArcadeItem *fi in _scene.fishItems) {
+            [self drawFishArcadeItem:fi inContext:ctx];
+        }
+        for (SnowSplat *sp in _scene.splats) {
+            [self drawSplat:sp inContext:ctx];
+        }
+        for (ThrownSnowball *tb in _scene.thrownBalls) {
+            [self drawThrownSnowball:tb inContext:ctx];
+        }
+        if (_scene.tornado.active) {
+            [self drawTornado:_scene.tornado inContext:ctx];
+        }
+        if (_scene.explosionProgress > 0.0) {
+            [self drawExplosion:_scene.explosionProgress inContext:ctx];
+        }
     }
 
     // CPU fallback for snow particles ONLY if Metal is unavailable (or fell back at runtime!)
@@ -895,12 +908,14 @@
         CGContextSetInterpolationQuality(ctx, kCGInterpolationLow);
     }
 
-    // Score popups & HUD banner
-    for (FloatingPopup *pop in _scene.popups) {
-        [self drawFloatingPopup:pop];
-    }
-    if (self.interactionMode != OverlayModeNone && _scene.isPrimaryScreen) {
-        [self drawModeBanner];
+    // Score popups & HUD banner (hidden in fullscreen snow-only mode)
+    if ([self shouldRenderSceneEntitiesWithSettings:settings]) {
+        for (FloatingPopup *pop in _scene.popups) {
+            [self drawFloatingPopup:pop];
+        }
+        if (self.interactionMode != OverlayModeNone && _scene.isPrimaryScreen) {
+            [self drawModeBanner];
+        }
     }
 }
 
